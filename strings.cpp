@@ -170,28 +170,40 @@ struct Stiffness {
 
 // One full round trip between the bridge and the fret.
 struct Loop {
-    Delay line; OnePole loss; Stiffness stiff;
-    double len = 100, gain = 0, whole = 100, lossDelay = 0, stiffDelay = 0;
-    // t60: seconds to fade by 60 dB in the lows; t60hi: the same at 5 kHz.
-    void tune(double f, double B, double t60, double t60hi) {
+    Delay line; OnePole loss, shelf; Stiffness stiff;
+    double len = 100, gain = 0, keep = 1, whole = 100, lossDelay = 0, stiffDelay = 0;
+    // t60: seconds to fade by 60 dB in the lows; t60hi: the same at 5 kHz; mid: see StringSpec.
+    void tune(double f, double B, double t60, double t60hi, double mid) {
         const double period = SR / f;
         gain = std::pow(10, -3 / (f * t60));
         const double dB = std::max(1e-4, 60 / f * (1 / t60hi - 1 / t60));
         loss.set(std::min(5000 / std::sqrt(std::pow(10, dB / 10) - 1), SR * 0.45));
         stiff.set(B, period);
         whole = period; lossDelay = loss.phaseDelay(f); stiffDelay = stiff.phaseDelay(f);
+        keep = std::pow(10, -mid / f / 20); shelf.set(900);
+        if (keep < 1) {
+            const double w = 2 * PI * f / SR, r = 1 - shelf.a, lag = w * shelf.phaseDelay(f);
+            const double low = (1 - keep) * shelf.a / std::sqrt(1 - 2 * r * std::cos(w) + r * r);
+            lossDelay += std::atan2(low * std::sin(lag), keep + low * std::cos(lag)) / w;
+        }
         bend(1);
     }
     // shrink: 1 = the plain note, less = higher. The filters add delay too.
     void bend(double shrink) { len = std::max(1.0, whole * shrink - lossDelay - stiffDelay); }
     double step(double in) {
-        const double v = in + gain * loss.lp(stiff.run(line.read(len)));
+        double y = loss.lp(stiff.run(line.read(len)));
+        if (keep < 1) y = keep * y + (1 - keep) * shelf.lp(y);
+        const double v = in + gain * y;
         line.write(v);
         return v;
     }
 };
 
-struct StringSpec { double freq, stiffness, t60, t60hi; };
+struct StringSpec {
+    double freq, stiffness, t60, t60hi;
+    double mid = 0;                                                  // extra loss above 900 Hz, in dB per second
+    double bright = 1;                                               // of the pluck: more than 1 is brighter
+};
 
 struct String {
     StringSpec spec{};
@@ -217,8 +229,8 @@ struct String {
         const double f = spec.freq * std::pow(2, fret / 12.0), B = spec.stiffness * std::pow(2, fret / 6.0);
         const double t = 0.08 * std::pow(spec.t60 / 0.08, mute), hi = 0.035 * std::pow(spec.t60hi / 0.035, mute);
         period = SR / f;
-        vert.tune(f * 1.0001, B, t, hi);
-        horiz.tune(f * 0.9998, B, t * 1.8, hi * 1.3);
+        vert.tune(f * 1.0001, B, t, hi, spec.mid);
+        horiz.tune(f * 0.9998, B, t * 1.8, hi * 1.3, spec.mid);
     }
     // The finger pushes the string sideways. That tightens it, so vibrato only goes up too.
     void finger() {
@@ -234,7 +246,7 @@ struct String {
     void pluck(double strength) {
         force += force > 50 ? -strength : strength;                  // pick the other way before it grows too big to be exact
         scrape = strength; push = bent = vibrato = wave = 0;
-        const double bright = 2500 + 9000 * strength;                // harder is brighter
+        const double bright = (2500 + 9000 * strength) * spec.bright; // harder is brighter
         tip1.set(bright); tip2.set(bright * 1.6);
     }
     // Returns the force on the bridge; pickup gets what the pickup hears.
@@ -327,6 +339,13 @@ static const std::vector<Guitar>& guitars() {
         {"Out-of-phase '59", "In the style of Greeny, Kirk Hammett's 1959 Les Paul", false, electricStrings(24.75, 10, 1.2),
          0.15, {{0.245, true}, {0.075, true}},
          {{"neck", {0.85, 0}, 2900, 1.6}, {"both, out of phase", {-0.55, 0.95}, 3400, 1.7}, {"bridge", {0, 1.4}, 3200, 1.8}}, 1},
+        // Numbers fitted to EGFxSet: https://zenodo.org/records/7044411 (CC BY 4.0). It holds none of the recordings.
+        {"Measured Three", "Fitted to recordings of a real Fender Stratocaster", false,
+         {{ 82.41, 1.51e-4, 10.0, 1.66, 45, 0.63}, {110.00, 8.9e-5, 18.9, 2.29, 41, 0.38}, {146.83, 5.3e-5, 13.2, 0.55, 16, 0.70},
+          {196.00, 1.02e-4, 9.0, 2.11, 15, 0.69}, {246.94, 2.75e-5, 23.5, 2.83, 16, 5.70}, {329.63, 1.53e-5, 15.6, 7.59, 19, 2.98}},
+         0.050, {{0.254, false}, {0.151, false}, {0.064, false}},
+         {{"neck", {1.71, 0, 0}, 2855, 0.22}, {"neck + middle", {1.27, 1.27, 0}, 3321, 0.12}, {"middle", {0, 2.43, 0}, 1658, 0.22},
+          {"middle + bridge", {0, 1.35, 1.35}, 5800, 0.12}, {"bridge", {0, 0, 2.87}, 1521, 0.35}}, 0},
     };
     return list;
 }
@@ -1414,7 +1433,7 @@ int main(int argc, char** argv) {
     if (argc < 2) return runLive();
     const std::string arg = argv[1];
     if (arg == "--test") return selfTest();
-    if (arg == "--version") { std::puts("strings 1.0.0"); return 0; }
+    if (arg == "--version") { std::puts("strings 1.1.0"); return 0; }
     if (arg == "--list") { int n = 0; for (const Guitar& g : guitars()) std::printf("%2d  %-18s %s\n", ++n, g.name, g.about); return 0; }
     if (arg.empty() || arg[0] == '-') {
         std::puts("strings            play live with the keyboard\n"

@@ -4,7 +4,7 @@ Acoustic and electric guitars simulated live in C++, with no audio samples and n
 third-party libraries. An experiment that grew out of
 [Firing Order](https://github.com/Meenic/firing-order).
 
-![Playing a chord and bending a note on the out-of-phase guitar](media/screenshot.png)
+![Playing a chord and bending a note on the measured guitar](media/screenshot.png)
 
 ## Download and listen
 
@@ -59,8 +59,13 @@ The screen shows the neck: a string glows while it rings, and the dots are your 
 | Humbucker Classic | Gibson Les Paul |
 | Metal Machine | Ibanez RG |
 | Out-of-phase '59 | "Greeny", Kirk Hammett's 1959 Les Paul |
+| Measured Three | A real Fender Stratocaster, fitted to recordings |
 
-They use typical dimensions and were tuned by measuring, not by copying a real instrument.
+The others use typical dimensions and were not copied from a real instrument. For Measured Three,
+the strings, the pick, the pickups and the coils were worked out from the recorded notes of
+[EGFxSet](https://zenodo.org/records/7044411) (CC BY 4.0). It comes close, but it is not identical.
+The program holds only the resulting numbers, none of the recordings.
+
 The brand names belong to their owners, who have nothing to do with this project.
 
 To add one, copy an entry in `guitars()` in `strings.cpp` and change the numbers.
