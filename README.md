@@ -11,6 +11,7 @@ cmake -S . -B build
 cmake --build build --config Release
 build/Release/strings          # play live
 build/Release/strings wav      # write the demo WAV files to the folder wav
+build/Release/strings --list   # list the guitars
 build/Release/strings --test   # check the tuning of every string and all the keys
 ```
 
@@ -28,11 +29,30 @@ Without Visual Studio the program is `build/strings`. Keep optimisation on.
 | `0` (hold) | Vibrato on the last note |
 | `Tab` | Palm damping on or off |
 | `←` `→` | Change guitar |
+| `-` | Pickup switch |
+| `=` | Amplifier: clean, crunch, high gain |
 | `↑` `↓` | Volume |
 | `Enter` | Silence |
 | `Esc` | Quit |
 
 The terminal must be at least 80 x 24.
+
+## The guitars
+
+| Guitar | In the style of |
+|---|---|
+| Acoustic | A steel-string acoustic |
+| First Electric | Nothing in particular: where this project began |
+| Single-coil Three | Fender Stratocaster |
+| Twang Plank | Fender Telecaster |
+| Humbucker Classic | Gibson Les Paul |
+| Metal Machine | Ibanez RG |
+| Out-of-phase '59 | "Greeny", Kirk Hammett's 1959 Les Paul |
+
+They use typical dimensions and were tuned by measuring, not by copying a real instrument.
+The brand names belong to their owners, who have nothing to do with this project.
+
+To add one, copy an entry in `guitars()` in `strings.cpp` and change the numbers.
 
 ## How it works
 
@@ -41,15 +61,16 @@ The terminal must be at least 80 x 24.
 - **Bend and vibrato:** the round trip gets shorter while the string rings.
 - **Pick:** a step in force, let go at one point of the string.
 - **Acoustic:** the force on the bridge goes through dozens of body resonances.
-- **Electric:** the pickup hears one point of the string; then come distortion and the speaker.
+- **Electric:** each pickup coil hears one point of the string. The switch adds them up, or
+  subtracts them when they are out of phase. Then come distortion and the speaker.
 
 ## What to change in `strings.cpp`
 
 | To change | Look for |
 |---|---|
-| Strings, sustain, position of the pick and pickup | `acousticGuitar()`, `electricGuitar()` |
+| Strings, sustain, pick, pickups | `guitars()`, `electricStrings()` |
 | Sound of the acoustic body | `Body` |
-| Distortion and speaker | `Rig`, `Amp` |
+| Distortion and speaker | `AMPS`, `Amp` |
 | Live keys, chords and notes | `CHORDS`, `LOW`, `HIGH`, `POWER` |
 | Demo music | `song()`, `riff()`, `solo()` |
 

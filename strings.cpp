@@ -14,6 +14,7 @@
 //  USAGE
 //    strings            play live with the keyboard
 //    strings <folder>   write the demo WAV files
+//    strings --list     list the guitars
 //    strings --test     check the tuning and decay of every string
 
 #if defined(_WIN32)
@@ -53,7 +54,7 @@
 #include <cstring>
 #include <filesystem>
 #include <functional>
-#include <future>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -180,6 +181,8 @@ struct String {
     StringSpec spec{};
     Loop vert, horiz;             // it swings in two directions: one dies early, the other sustains
     Delay pick, tap;
+    struct Coil { double early, late, level; };                      // it hears each wave twice: before and after the bridge
+    std::vector<Coil> coils;
     OnePole tip1, tip2, scrapeHp;
     Rng rng;
     double period = 1000, force = 0, scrape = 0;
@@ -219,7 +222,7 @@ struct String {
         tip1.set(bright); tip2.set(bright * 1.6);
     }
     // Returns the force on the bridge; pickup gets what the pickup hears.
-    double step(double pickPos, double pickupPos, double& pickup) {
+    double step(double pickPos, double& pickup) {
         finger();
         scrape -= scrape * 350 / SR;
         const double f = tip2.lp(tip1.lp(force)) + scrapeHp.hp(rng.bi()) * scrape * 0.03;
@@ -228,10 +231,9 @@ struct String {
         const double in = f - pick.read(std::max(1.0, period * (1 - pickPos)));
         const double v = 0.75 * vert.step(in) + 0.25 * horiz.step(in);
         tap.write(v);
-        pickup += v - tap.read(std::max(1.0, period0() * pickupPos));    // the arriving wave and the one the bridge sent back
+        for (const Coil& c : coils) pickup += c.level * (tap.read(c.early) - tap.read(c.late));
         return v;
     }
-    double period0() const { return SR / spec.freq; }                // the pickup does not move with the fret
 };
 
 // =============================================================================
@@ -245,7 +247,7 @@ using Score = std::vector<Event>;
 using Frets = std::vector<int>;
 
 static void strum(Score& s, double t, const Frets& c, double strength, bool down = true, double mute = 1, double spread = 0.011) {
-    static Rng hand;
+    static thread_local Rng hand;
     int k = 0;
     for (int i = 0; i < 6; ++i) {
         const int str = down ? i : 5 - i;
@@ -257,25 +259,90 @@ static void stop(Score& s, double t) { for (int i = 0; i < 6; ++i) s.push_back({
 
 static const Frets Em{0, 2, 2, 0, 0, 0}, C{-1, 3, 2, 0, 1, 0}, G{3, 2, 0, 0, 0, 3}, D{-1, -1, 0, 2, 3, 2};
 
+struct Pickup { double pos; bool humbucker; };                       // distance from the bridge: 0 = bridge, 1 = nut
+struct Position {                                                    // one position of the pickup switch
+    const char* name;
+    std::vector<double> level;                                       // one per pickup; a minus sign turns its phase around
+    double peakHz, q;                                                // the coils and the cable ring here, and cut what is above
+};
 struct Guitar {
-    StringSpec strings[6];
-    double pickPos, pickupPos;     // distance from the bridge: 0 = bridge, 1 = nut
+    const char *name, *about;
+    bool acoustic;
+    std::vector<StringSpec> strings;                                 // 6th to 1st
+    double pickPos;
+    std::vector<Pickup> pickups;                                     // neck to bridge
+    std::vector<Position> positions;
+    int start;                                                       // the position it is known for
 };
 
-static Guitar acousticGuitar() {
-    return {{{ 82.41, 1.2e-4, 6.0, 0.70}, {110.00, 9e-5, 5.5, 0.70}, {146.83, 6e-5, 5.0, 0.65},
-             {196.00, 5e-5, 4.2, 0.60}, {246.94, 6e-5, 3.4, 0.55}, {329.63, 2e-5, 2.8, 0.50}}, 0.22, 0.2};
+// scale in inches, gauge of the 1st string in thousandths of an inch, sustain compared with the first electric.
+static std::vector<StringSpec> electricStrings(double scale, double gauge, double sustain) {
+    std::vector<StringSpec> v = {{ 82.41, 8e-5, 12, 1.3}, {110.00, 5e-5, 11, 1.3}, {146.83, 3e-5, 10, 1.2},
+                                 {196.00, 6e-5, 9, 1.1}, {246.94, 3e-5, 8, 1.0}, {329.63, 1e-5, 7, 0.9}};
+    for (StringSpec& s : v) {
+        s.stiffness *= std::pow(25.5 / scale, 4) * std::pow(gauge / 10, 2);     // short, thick strings are stiffer
+        s.t60 *= sustain; s.t60hi *= sustain;
+    }
+    return v;
 }
-static Guitar electricGuitar() {                                     // thinner strings and a solid body: more sustain
-    return {{{ 82.41, 8e-5, 12, 1.3}, {110.00, 5e-5, 11, 1.3}, {146.83, 3e-5, 10, 1.2},
-             {196.00, 6e-5, 9, 1.1}, {246.94, 3e-5, 8, 1.0}, {329.63, 1e-5, 7, 0.9}}, 0.13, 0.09};
+
+// In the style of well-known guitars: typical dimensions, then tuned by measuring. Add your own at the end.
+static const std::vector<Guitar>& guitars() {
+    static const std::vector<Guitar> list = {
+        {"Acoustic", "Steel strings on a wooden body, no amplifier", true,
+         {{ 82.41, 1.2e-4, 6.0, 0.70}, {110.00, 9e-5, 5.5, 0.70}, {146.83, 6e-5, 5.0, 0.65},
+          {196.00, 5e-5, 4.2, 0.60}, {246.94, 6e-5, 3.4, 0.55}, {329.63, 2e-5, 2.8, 0.50}},
+         0.22, {}, {{"none", {}, 0, 0}}, 0},
+        {"First Electric", "Where this project began: one coil, near the bridge", false, electricStrings(25.5, 10, 1),
+         0.13, {{0.09, false}}, {{"bridge", {1}, 3800, 1.8}}, 0},
+        {"Single-coil Three", "In the style of a Fender Stratocaster: glassy, hollow in between", false, electricStrings(25.5, 10, 0.9),
+         0.14, {{0.250, false}, {0.152, false}, {0.063, false}},
+         {{"neck", {0.62, 0, 0}, 4600, 2.6}, {"neck + middle", {0.36, 0.42, 0}, 5200, 2.4}, {"middle", {0, 0.72, 0}, 4600, 2.6},
+          {"middle + bridge", {0, 0.42, 0.62}, 5200, 2.4}, {"bridge", {0, 0, 1.1}, 4500, 2.6}}, 3},
+        {"Twang Plank", "In the style of a Fender Telecaster: bright, biting bridge pickup", false, electricStrings(25.5, 10, 0.95),
+         0.11, {{0.245, false}, {0.058, false}},
+         {{"neck", {0.58, 0}, 3400, 1.6}, {"both", {0.34, 0.68}, 4400, 2.0}, {"bridge", {0, 1.35}, 4000, 3.0}}, 2},
+        {"Humbucker Classic", "In the style of a Gibson Les Paul: thick and warm, short scale", false, electricStrings(24.75, 10, 1.2),
+         0.15, {{0.245, true}, {0.075, true}},
+         {{"neck", {0.85, 0}, 2700, 1.5}, {"both", {0.48, 0.75}, 3100, 1.5}, {"bridge", {0, 1.4}, 3000, 1.7}}, 0},
+        {"Metal Machine", "In the style of an Ibanez RG: hot humbuckers, thin strings", false, electricStrings(25.5, 9, 1.05),
+         0.09, {{0.235, true}, {0.060, true}},
+         {{"neck", {1.45, 0}, 2900, 1.4}, {"both", {0.8, 1.35}, 3100, 1.4}, {"bridge", {0, 2.3}, 2600, 1.6}}, 2},
+        {"Out-of-phase '59", "In the style of Greeny, Kirk Hammett's 1959 Les Paul", false, electricStrings(24.75, 10, 1.2),
+         0.15, {{0.245, true}, {0.075, true}},
+         {{"neck", {0.85, 0}, 2900, 1.6}, {"both, out of phase", {-0.55, 0.95}, 3400, 1.7}, {"bridge", {0, 1.4}, 3200, 1.8}}, 1},
+    };
+    return list;
 }
 
 // Plays notes one sample at a time.
 class Player {
 public:
-    explicit Player(const Guitar& guitar) : g(guitar) {
-        for (int i = 0; i < 6; ++i) str[i].init(g.strings[i], 0x1234567u * (i + 1));
+    Player(const Guitar& g, int position) : pickPos(g.pickPos) {
+        struct Place { double pos, level; };
+        std::vector<Place> places; double farthest = 0;
+        for (size_t p = 0; p < g.pickups.size(); ++p) {
+            const double level = g.positions[position].level[p], pos = g.pickups[p].pos;
+            if (level == 0) continue;
+            if (g.pickups[p].humbucker) { places.push_back({pos - 0.014, level / 2}); places.push_back({pos + 0.014, level / 2}); }
+            else places.push_back({pos, level});
+        }
+        for (const Place& p : places) farthest = std::max(farthest, p.pos);
+        for (int i = 0; i < 6; ++i) {
+            str[i].init(g.strings[i], 0x1234567u * (i + 1));
+            // A wave passes the far coils first, then the near ones, the bridge, and all of them again.
+            const double half = SR / g.strings[i].freq / 2;          // pickups do not move with the fret
+            for (const Place& p : places) str[i].coils.push_back({1 + half * (farthest - p.pos), half * (farthest + p.pos), p.level});
+        }
+    }
+    // Carries on with the strings of the same guitar as they ring now, heard through these pickups.
+    void takeOver(const Player& from) {
+        for (int i = 0; i < 6; ++i) {
+            auto coils = std::move(str[i].coils);
+            str[i] = from.str[i]; str[i].coils = std::move(coils);
+            next[i] = from.next[i]; latest[i] = from.latest[i];
+        }
+        score = from.score; n = from.n;
     }
     // Event times count from now.
     void add(const Score& s) {
@@ -305,14 +372,14 @@ public:
                 str[i].bendTo = next[i].e.bend; str[i].vibratoTo = next[i].e.vibrato;
                 next[i].t = -1;
             }
-            bridge += str[i].step(g.pickPos, g.pickupPos, pickup);
+            bridge += str[i].step(pickPos, pickup);
         }
         return usePickup ? pickup : bridge;
     }
 private:
     static constexpr double TOUCH = 0.012;                           // the hand touches the string before the next note
     struct Pending { double t = -1; Event e{}; };
-    Guitar g; String str[6]; Pending next[6]; Score score;
+    double pickPos; String str[6]; Pending next[6]; Score score;
     bool latest[6]{};
     uint64_t n = 0;
 };
@@ -372,17 +439,18 @@ private:
     }
 };
 
-struct AmpSpec { double lowCut, drive1, drive2; };
+struct AmpSpec { const char* name; double lowCut, drive1, drive2, live; };   // live: peak level while playing; distortion sounds louder
+static const AmpSpec AMPS[3] = {{"clean", 70, 0.35, 0.8, 0.7}, {"crunch", 110, 2.6, 1.8, 0.5}, {"high gain", 140, 9, 5, 0.35}};
 
-// Pickup, two tube stages and a guitar speaker, which has hardly any treble.
+// Two tube stages and a guitar speaker, which has hardly any treble.
 class Amp {
 public:
     explicit Amp(const AmpSpec& spec) : a(spec) {
-        coil.lowpass(3800, 1.8, SR); lowCut.set(a.lowCut); between.set(60); dull.set(7000); dc.set(20); spkLow.set(75);
+        lowCut.set(a.lowCut); between.set(60); dull.set(7000); dc.set(20); spkLow.set(75);
         spk1.lowpass(4600, 0.9, SR); spk2.lowpass(5200, 0.7, SR); thump.bandpass(115, 1.2, SR); bite.bandpass(2600, 1.1, SR);
     }
     double run(double x) {
-        double y = lowCut.hp(coil.run(x));
+        double y = lowCut.hp(x);
         y = std::tanh(a.drive1 * y + 0.25) - std::tanh(0.25);         // lopsided on purpose: even harmonics
         y = std::tanh(a.drive2 * between.hp(dull.lp(y)));
         y = spkLow.hp(dc.hp(y));
@@ -391,7 +459,7 @@ public:
     }
 private:
     AmpSpec a;
-    Biquad coil, spk1, spk2, thump, bite;
+    Biquad spk1, spk2, thump, bite;
     OnePole lowCut, between, dull, dc, spkLow;
 };
 
@@ -412,30 +480,46 @@ private:
     double wet; Delay d[4]; OnePole lp[4];
 };
 
-// A guitar with everything it is plugged into.
-enum class Sound { Acoustic, Clean, Distorted };
-static const char* soundName(Sound s) { return s == Sound::Acoustic ? "Acoustic" : s == Sound::Clean ? "Electric, clean" : "Electric, distorted"; }
+struct Setup { int guitar = 0, position = 0, amp = 0; };
+static Setup setup(int guitar, int amp) { return {guitar, guitars()[guitar].start, amp}; }
 
+// A guitar with everything it is plugged into.
 class Rig {
 public:
-    explicit Rig(Sound s)
-        : acoustic(s == Sound::Acoustic), player(acoustic ? acousticGuitar() : electricGuitar()),
-          amp(s == Sound::Distorted ? AmpSpec{140, 9, 5} : AmpSpec{70, 0.35, 0.8}), room(acoustic ? 0.20 : 0.15) {}
+    explicit Rig(const Setup& s)
+        : guitar(s.guitar), acoustic(guitars()[s.guitar].acoustic), player(guitars()[s.guitar], s.position), amp(AMPS[s.amp]), room(acoustic ? 0.20 : 0.15) {
+        const Position& p = guitars()[s.guitar].positions[s.position];
+        if (!acoustic) coil.lowpass(p.peakHz, p.q, SR);
+    }
+    void takeOver(const Rig& from) { if (from.guitar == guitar) player.takeOver(from.player); }
     void add(const Score& s) { player.add(s); }
     void finger(double bend, double vibrato) { player.finger(bend, vibrato); }
     void step(double& l, double& r) {
         for (int i = 0; i < OVER; ++i) {
             const double x = static_cast<float>(player.step(!acoustic));
-            down.push(acoustic ? x : amp.run(x));
+            down.push(acoustic ? x : amp.run(coil.run(x)));
             if (i == 0) l = r = down.read();
         }
         if (acoustic) { const double x = l; body.run(x, l, r); }
         room.run(l, r);
     }
+    double gain = 1;                                                 // for live playing, see liveRig()
 private:
-    bool acoustic;
-    Player player; Amp amp; Decimator down; Body body; Room room;
+    int guitar; bool acoustic;
+    Player player; Biquad coil; Amp amp; Decimator down; Body body; Room room;
 };
+
+// Plays a chord on a copy to find how loud it gets, so every setup plays at about the same level.
+static std::unique_ptr<Rig> liveRig(const Setup& s) {
+    auto rig = std::make_unique<Rig>(s);
+    Rig trial = *rig; Score chord;
+    for (int i = 0; i < 6; ++i) chord.push_back({i * 0.011, i, Em[i], 0.6, 1, true});
+    trial.add(chord);
+    double peak = 1e-9, l, r;
+    for (int n = 0; n < RATE / 2; ++n) { trial.step(l, r); peak = std::max({peak, std::fabs(l), std::fabs(r)}); }
+    rig->gain = (guitars()[s.guitar].acoustic ? 0.7 : AMPS[s.amp].live) / peak;
+    return rig;
+}
 
 // =============================================================================
 //  5. WAV FILES
@@ -760,35 +844,38 @@ private:
     }
 };
 
-// The three sounds, matched in loudness. The audio thread owns it.
+// The rig being played. The audio thread owns it.
 class Stage {
 public:
-    Stage() {
-        for (int i = 0; i < 3; ++i) {
-            fresh.emplace_back(static_cast<Sound>(i));
-            Rig r = fresh[i]; Score s; strum(s, 0, Em, 0.6); r.add(s);
-            double peak = 1e-9, a, b;
-            for (int n = 0; n < RATE / 2; ++n) { r.step(a, b); peak = std::max({peak, std::fabs(a), std::fabs(b)}); }
-            gain[i] = (i == 2 ? 0.35 : 0.7) / peak;                  // distortion sounds louder at the same peak
-        }
-        rigs = fresh;
+    explicit Stage(std::unique_ptr<Rig> first) : rig(std::move(first)) {}
+    void add(const Score& s) { rig->add(s); }
+    void finger(bool bend, bool vibrato) {
+        for (Rig* r : {rig.get(), leaving.get()}) if (r) r->finger(bend ? BEND : 0, vibrato ? VIBRATO : 0);
     }
-    void add(const Score& s) { rigs[current].add(s); }
-    void finger(bool bend, bool vibrato) { rigs[current].finger(bend ? BEND : 0, vibrato ? VIBRATO : 0); }
-    void render(float* out, int frames, int want, double volume) {
-        const bool leave = want != current;
+    // A new pickup or amp keeps the strings ringing; a new guitar starts silent. Wait for done() first.
+    void change(std::unique_ptr<Rig> next) {
+        next->takeOver(*rig);
+        leaving = std::move(rig); rig = std::move(next); fade = 0;
+    }
+    // The rig that has faded out, or nothing.
+    std::unique_ptr<Rig> done() { return fade >= 1 ? std::move(leaving) : nullptr; }
+    bool changing() const { return leaving != nullptr; }
+    void render(float* out, int frames, double volume) {
         for (int n = 0; n < frames; ++n) {
-            double l, r; rigs[current].step(l, r);
+            double l, r; rig->step(l, r);
             level += (volume - level) * 0.002;
-            const double g = gain[current] * level * (leave ? 1 - (n + 1.0) / frames : 1);
-            out[2 * n] = static_cast<float>(limit(l * g)); out[2 * n + 1] = static_cast<float>(limit(r * g));
+            l *= rig->gain; r *= rig->gain;
+            if (leaving && fade < 1) {
+                fade = std::min(1.0, fade + 1 / (0.02 * RATE));
+                double a, b; leaving->step(a, b);
+                l = l * fade + a * leaving->gain * (1 - fade); r = r * fade + b * leaving->gain * (1 - fade);
+            }
+            out[2 * n] = static_cast<float>(limit(l * level)); out[2 * n + 1] = static_cast<float>(limit(r * level));
         }
-        if (leave) { rigs[current] = fresh[current]; current = want; }
     }
 private:
-    std::vector<Rig> fresh, rigs;
-    double gain[3]{}, level = 0;
-    int current = 0;
+    std::unique_ptr<Rig> rig, leaving;
+    double level = 0, fade = 1;
     static double limit(double x) {                                  // clean to 0.6, then rounds off
         const double a = std::fabs(x);
         if (a <= 0.6) return x;
@@ -797,14 +884,20 @@ private:
     }
 };
 
-static std::string screen(int sound, const Hand& hand, double volume, const std::string& label, double cpu, bool bend, bool vibrato) {
+static std::string screen(const Setup& now, const Hand& hand, double volume, const std::string& label, double cpu, bool bend, bool vibrato) {
     std::string o = "\x1b[H"; char line[200];
     auto put = [&](const std::string& s) { o += s + "\x1b[K\r\n"; };
     put("\x1b[1m  STRINGS\x1b[0m   simulated live, no samples");
     put("");
-    o += "  ";
-    for (int i = 0; i < 3; ++i) o += std::string(i == sound ? "\x1b[7m" : "") + " " + soundName(static_cast<Sound>(i)) + " \x1b[0m  ";
-    put(""); put("");
+    const auto& all = guitars(); const Guitar& g = all[now.guitar];
+    for (size_t i = 0; i < all.size(); ++i) {
+        std::snprintf(line, sizeof line, "%s %-17s \x1b[0m", static_cast<int>(i) == now.guitar ? "\x1b[7m" : "", all[i].name);
+        o += line;
+        if (i % 4 == 3 || i + 1 == all.size()) put("");
+    }
+    put(std::string("  ") + g.about);
+    if (g.acoustic) put("");
+    else put(std::string("  pickup \x1b[1m") + g.positions[now.position].name + "\x1b[0m   amp \x1b[1m" + AMPS[now.amp].name + "\x1b[0m");
     std::snprintf(line, sizeof line, "  last  \x1b[1m%-10s\x1b[0m  damping %-3s   volume %3.0f%%   cpu %3.0f%%",
                   label.c_str(), hand.damped ? "on" : "off", volume * 100, cpu * 100);
     put(line);
@@ -818,30 +911,31 @@ static std::string screen(int sound, const Hand& hand, double volume, const std:
     put("                  E    G    A    B    D    E    G    A    B");
     put("");
     put("  Power chords     Z    X    C    V    B    N    M");
-    put("                   E5   G5   A5   B5   C5   D5   E5     best with distortion");
+    put("                   E5   G5   A5   B5   C5   D5   E5     best with high gain");
     put("");
     put(std::string("  Hold after a note: ") + (bend ? "\x1b[7m" : "") + " 9 bend \x1b[0m " + (vibrato ? "\x1b[7m" : "") + " 0 vibrato \x1b[0m");
-    put("");
-    put("  Left/Right change guitar   Up/Down volume   Tab palm damping");
-    put("  Enter silence              Esc quit");
+    put("  Left/Right guitar   - pickup   = amp   Up/Down volume   Tab palm damping");
+    put("  Enter silence   Esc quit");
     if (cpu > 0.9) put("  This computer cannot keep up; build with optimisation");
     return o + "\x1b[J";
 }
 
 static int runLive() {
     if (!Console::available()) { std::fprintf(stderr, "Live playing needs a terminal. To write WAV files: strings wav\n"); return 1; }
-    Stage stage; Hand hand;
-    std::mutex mx; Score incoming;                                   // mx protects incoming
-    std::atomic<int> sound{0}; std::atomic<double> volume{0.8}, cpu{0};
+    Setup now; Stage stage(liveRig(now)); Hand hand;
+    std::mutex mx; Score incoming; std::unique_ptr<Rig> next, old;   // mx protects these three
+    std::atomic<double> volume{0.8}, cpu{0};
     std::atomic<bool> bend{false}, vibrato{false};
     AudioOut audio; std::string err;
     const bool ok = audio.start([&](float* out, int frames) {
         const auto t0 = std::chrono::steady_clock::now();
-        Score now;
-        { std::lock_guard<std::mutex> l(mx); now.swap(incoming); }
-        if (!now.empty()) stage.add(now);
+        Score notes; std::unique_ptr<Rig> to;
+        { std::lock_guard<std::mutex> l(mx); notes.swap(incoming); if (next && !old && !stage.changing()) to = std::move(next); }
+        if (to) stage.change(std::move(to));
+        if (!notes.empty()) stage.add(notes);
         stage.finger(bend, vibrato);
-        stage.render(out, frames, sound, volume);
+        stage.render(out, frames, volume);
+        if (auto gone = stage.done()) { std::lock_guard<std::mutex> l(mx); old = std::move(gone); }     // freed by the screen thread
         const double used = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
         cpu = cpu * 0.98 + 0.02 * used * RATE / frames;
     }, err);
@@ -849,12 +943,15 @@ static int runLive() {
 
     Console con; std::string label = "-";
     for (unsigned frame = 0; !g_quit; ++frame) {
+        const Setup before = now; const int count = static_cast<int>(guitars().size());
         for (int k : con.poll()) {
             if (k >= 'A' && k <= 'Z') k += 32;
             Score s;
             if (k == 27 || k == 3) g_quit = true;
-            else if (k == KRight) sound = (sound + 1) % 3;
-            else if (k == KLeft)  sound = (sound + 2) % 3;
+            else if (k == KRight) now = setup((now.guitar + 1) % count, now.amp);
+            else if (k == KLeft)  now = setup((now.guitar + count - 1) % count, now.amp);
+            else if (k == '-')    now.position = (now.position + 1) % static_cast<int>(guitars()[now.guitar].positions.size());
+            else if (k == '=')    now.amp = (now.amp + 1) % 3;
             else if (k == KUp)    volume = std::min(1.5, volume + 0.1);
             else if (k == KDown)  volume = std::max(0.0, volume - 0.1);
             else if (k == '\t')   hand.damped = !hand.damped;
@@ -862,8 +959,13 @@ static int runLive() {
             else s = hand.play(k, label);
             if (!s.empty()) { std::lock_guard<std::mutex> l(mx); incoming.insert(incoming.end(), s.begin(), s.end()); }
         }
+        if (now.guitar != before.guitar || now.position != before.position || now.amp != before.amp) {
+            auto rig = liveRig(now);
+            std::lock_guard<std::mutex> l(mx); next = std::move(rig);
+        }
+        { std::unique_ptr<Rig> dead; std::lock_guard<std::mutex> l(mx); dead = std::move(old); }
         bend = con.held('9'); vibrato = con.held('0');
-        if (frame % 10 == 0) screenWrite(screen(sound, hand, volume, label, cpu, bend, vibrato));
+        if (frame % 10 == 0) screenWrite(screen(now, hand, volume, label, cpu, bend, vibrato));
         std::this_thread::sleep_for(std::chrono::milliseconds(3));
     }
     audio.stop();
@@ -931,24 +1033,63 @@ static Score solo() {
     return s;
 }
 
+// The same two phrases on every electric guitar, to compare them.
+static Score comparePicked() {
+    Score s; double t = 0.1; const double q = 0.21;
+    const int str[8] = {0, 2, 3, 4, 5, 4, 3, 4};
+    for (const Frets* c : {&Em, &G}) for (int i : str) { s.push_back({t, i, (*c)[i], i ? 0.4 : 0.55, 1, true}); t += q; }
+    strum(s, t, C, 0.55); strum(s, t + 4 * q, D, 0.55); strum(s, t + 8 * q, Em, 0.6, true, 1, 0.025);
+    stop(s, t + 8 * q + 2);
+    return s;
+}
+static Score compareLead() {
+    Score s; double t = 0.1;
+    for (int root : {0, 3, 5}) { strum(s, t, {root, root + 2, root + 2, -1, -1, -1}, 0.7, true, 1, 0.004); t += 0.7; }
+    stop(s, t); t += 0.05;
+    struct Note { double len; int str, fret; double bend, vibrato; };
+    for (const Note& n : {Note{0.35, 3, 12, 0, 0}, {0.8, 3, 14, BEND, 0}, {0.3, 4, 12, 0, 0}, {0.3, 4, 15, 0, 0}, {0.3, 5, 12, 0, 0}, {2.2, 4, 15, BEND, VIBRATO}}) {
+        s.push_back({t, n.str, n.fret, 0.6, 1, true, n.bend, n.vibrato});
+        s.push_back({t += n.len, n.str, n.fret, 0, 0, false});
+    }
+    return s;
+}
+
+// Runs jobs 0 to count - 1 on all cores.
+static void inParallel(int count, const std::function<void(int)>& job) {
+    std::atomic<int> next{0}; std::vector<std::thread> crew;
+    const int n = std::min(count, std::max(1, static_cast<int>(std::thread::hardware_concurrency())));
+    for (int i = 0; i < n; ++i) crew.emplace_back([&] { for (int k; (k = next++) < count;) job(k); });
+    for (auto& t : crew) t.join();
+}
+
 static int demo(const std::string& dir) {
     std::error_code ec; std::filesystem::create_directories(dir, ec);
-    auto write = [&](const char* name, Sound sound, const Score& score, double seconds) {
-        Rig rig(sound); rig.add(score);
-        Stereo o; double l, r;
-        for (long n = 0; n < static_cast<long>(seconds * RATE); ++n) {
-            rig.step(l, r); o.l.push_back(static_cast<float>(l)); o.r.push_back(static_cast<float>(r));
+    struct Track { std::string name; Setup setup; Score score; double seconds; Stereo sound; };
+    std::vector<Track> tracks;
+    auto add = [&](const std::string& name, const Setup& s, const Score& score, double seconds) { tracks.push_back({name, s, score, seconds, {}}); };
+    add("1_chord_acoustic", setup(0, 0), oneChord(), 5.5);
+    add("2_chord_electric_clean", setup(1, 0), oneChord(), 5.5);
+    add("3_chord_electric_distorted", setup(1, 2), oneChord(), 5.5);
+    add("4_song_acoustic", setup(0, 0), song(), 20);
+    add("5_song_electric_clean", setup(1, 0), song(), 20);
+    add("6_riff_distorted", setup(1, 2), riff(), 11);
+    add("7_solo_distorted", setup(1, 2), solo(), 13);
+    const Score picked = comparePicked(), lead = compareLead();
+    for (int g = 2; g < static_cast<int>(guitars().size()); ++g) {
+        std::string name = "guitar_" + std::to_string(g + 1) + "_";
+        for (const char* p = guitars()[g].name; *p; ++p) if (*p != '\'') name += *p == ' ' || *p == '-' ? '_' : static_cast<char>(std::tolower(*p));
+        add(name + "_clean", setup(g, 0), picked, 8);
+        add(name + "_crunch", setup(g, 1), lead, 7);
+    }
+    inParallel(static_cast<int>(tracks.size()), [&](int i) {
+        Track& t = tracks[i];
+        Rig rig(t.setup); rig.add(t.score);
+        for (long n = 0; n < static_cast<long>(t.seconds * RATE); ++n) {
+            double l, r; rig.step(l, r); t.sound.l.push_back(static_cast<float>(l)); t.sound.r.push_back(static_cast<float>(r));
         }
-        return save(dir + "/" + name, o);
-    };
-    const bool ok = write("1_chord_acoustic.wav", Sound::Acoustic, oneChord(), 5.5)
-        && write("2_chord_electric_clean.wav", Sound::Clean, oneChord(), 5.5)
-        && write("3_chord_electric_distorted.wav", Sound::Distorted, oneChord(), 5.5)
-        && write("4_song_acoustic.wav", Sound::Acoustic, song(), 20)
-        && write("5_song_electric_clean.wav", Sound::Clean, song(), 20)
-        && write("6_riff_distorted.wav", Sound::Distorted, riff(), 11)
-        && write("7_solo_distorted.wav", Sound::Distorted, solo(), 13);
-    return ok ? 0 : 1;
+    });
+    for (const Track& t : tracks) if (!save(dir + "/" + t.name + ".wav", t.sound)) return 1;
+    return 0;
 }
 
 // Strength of frequency f in one stretch, with a Hann window.
@@ -963,31 +1104,37 @@ static double strengthAt(const std::vector<float>& x, size_t from, size_t len, d
 
 struct Result { bool ok; std::string text; };
 
-static Result testString(int g, int s, int fret) {
-    const Guitar guitar = g ? electricGuitar() : acousticGuitar();
-    Player p(guitar); p.add({{0.0, s, fret, 0.5, 1, true}});
+static std::vector<float> record(const Guitar& g, int position, const Score& score, int samples) {
+    Player p(g, position); p.add(score);
     Decimator down; std::vector<float> x;
-    for (int n = 0; n < RATE * 5 / 2; ++n) for (int i = 0; i < OVER; ++i) { down.push(p.step(g == 1)); if (i == 0) x.push_back(static_cast<float>(down.read())); }
-    const double f0 = guitar.strings[s].freq * std::pow(2, fret / 12.0);
-    double lo = -30, hi = 30;                                         // find the peak, in cents
-    const auto at = [&](double c) { return strengthAt(x, RATE / 5, RATE, f0 * std::pow(2, c / 1200)); };
-    for (int i = 0; i < 18; ++i) { const double a = lo + (hi - lo) / 3, b = hi - (hi - lo) / 3; if (at(a) < at(b)) lo = a; else hi = b; }
-    const double cents = 0.5 * (lo + hi);
-    const double drop = 20 * std::log10(strengthAt(x, RATE / 5, RATE / 4, f0) / strengthAt(x, RATE * 2, RATE / 4, f0));
-    const bool finite = std::all_of(x.begin(), x.end(), [](float v) { return std::isfinite(v); });
-    const bool ok = finite && std::fabs(cents) < 3 && drop > 1 && drop < 60;
+    for (int n = 0; n < samples; ++n) for (int i = 0; i < OVER; ++i) { down.push(p.step(!g.acoustic)); if (i == 0) x.push_back(static_cast<float>(down.read())); }
+    return x;
+}
+
+// Every string, open and at fret 12.
+static Result testTuning(int index) {
+    const Guitar& g = guitars()[index];
+    double worst = 0, least = 1e9, most = 0; bool finite = true;
+    for (int s = 0; s < 6; ++s) for (int fret : {0, 12}) {
+        const std::vector<float> x = record(g, g.start, {{0.0, s, fret, 0.5, 1, true}}, RATE * 5 / 2);
+        const double f0 = g.strings[s].freq * std::pow(2, fret / 12.0);
+        double lo = -30, hi = 30;                                     // find the peak, in cents
+        const auto at = [&](double c) { return strengthAt(x, RATE / 5, RATE, f0 * std::pow(2, c / 1200)); };
+        for (int i = 0; i < 18; ++i) { const double a = lo + (hi - lo) / 3, b = hi - (hi - lo) / 3; if (at(a) < at(b)) lo = a; else hi = b; }
+        const double drop = 20 * std::log10(strengthAt(x, RATE / 5, RATE / 4, f0) / strengthAt(x, RATE * 2, RATE / 4, f0));
+        worst = std::max(worst, std::fabs(0.5 * (lo + hi))); least = std::min(least, drop); most = std::max(most, drop);
+        for (float v : x) if (!std::isfinite(v)) finite = false;
+    }
+    const bool ok = finite && worst < 3 && least > 1 && most < 60;
     char line[160];
-    std::snprintf(line, sizeof line, "%-4s %s  string %d  fret %2d  %7.2f Hz  error %+5.2f cents  loses %4.1f dB in 1.8 s",
-                  ok ? "ok" : "FAIL", g ? "electric" : "acoustic", 6 - s, fret, f0, cents, drop);
+    std::snprintf(line, sizeof line, "%-4s %-18s worst tuning error %.2f cents   loses %.0f to %.0f dB in 1.8 s", ok ? "ok" : "FAIL", g.name, worst, least, most);
     return {ok, line};
 }
 
 // Follows the pitch of one note in short steps and compares it with what the finger should do.
 static Result testFinger(double bend, double vibrato) {
-    Player p(electricGuitar()); p.add({{0.0, 4, 12, 0.5, 1, true, bend, vibrato}});
-    Decimator down; std::vector<float> x;
-    for (int n = 0; n < RATE * 2; ++n) for (int i = 0; i < OVER; ++i) { down.push(p.step(true)); if (i == 0) x.push_back(static_cast<float>(down.read())); }
-    const double f0 = electricGuitar().strings[4].freq * 2;
+    const std::vector<float> x = record(guitars()[1], 0, {{0.0, 4, 12, 0.5, 1, true, bend, vibrato}}, RATE * 2);
+    const double f0 = guitars()[1].strings[4].freq * 2;
     double low = 1e9, high = -1e9;
     for (int at = RATE; at < RATE * 9 / 5; at += RATE / 100) {
         double best = 0, cents = 0;
@@ -1000,42 +1147,44 @@ static Result testFinger(double bend, double vibrato) {
     return {ok, line};
 }
 
-// Presses every key on every guitar, the way the live program does, and changes guitar while it rings.
-static Result testLive() {
-    Stage stage; Hand hand; std::string label;
-    std::vector<float> out(BLOCK * 2);
+// Presses every key, the way the live program does.
+static Result testLive(const Setup& s, bool damped, double* cpu = nullptr) {
+    Stage stage(liveRig(s)); Hand hand; hand.damped = damped;
+    std::string label; std::vector<float> out(BLOCK * 2);
     const std::string keys = std::string("12345678 ") + ROW_LOW + ROW_HIGH + ROW_POWER;
-    bool ok = true; double peak = 0, used = 0, quietest = 1; long blocks = 0;
-    for (int sound = 0; sound < 3; ++sound) for (int damped = 0; damped < 2; ++damped) for (char k : keys) {
-        hand.damped = damped == 1;
-        const Score s = hand.play(k, label);
-        if (s.empty()) ok = false;
-        for (const Event& e : s) if (e.fret < 0 || e.fret > 22) ok = false;
-        stage.add(s);
+    bool ok = true; double peak = 0, quietest = 1; long blocks = 0;
+    const auto t0 = std::chrono::steady_clock::now();
+    for (char k : keys) {
+        const Score notes = hand.play(k, label);
+        if (notes.empty()) ok = false;
+        for (const Event& e : notes) if (e.fret < 0 || e.fret > 22) ok = false;
+        stage.add(notes);
         double loud = 0;
         for (int b = 0; b < 20; ++b, ++blocks) {
-            const auto t0 = std::chrono::steady_clock::now();
             stage.finger(b >= 5 && b < 15, b >= 10);
-            stage.render(out.data(), BLOCK, sound, 0.8);
-            used += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+            stage.render(out.data(), BLOCK, 0.8);
             for (float v : out) { if (!std::isfinite(v)) ok = false; loud = std::max(loud, std::fabs(static_cast<double>(v))); }
         }
-        peak = std::max(peak, loud);
-        if (!(k == '1' && damped == 0)) quietest = std::min(quietest, loud);   // the first key after a change can fall in the fade
+        peak = std::max(peak, loud); quietest = std::min(quietest, loud);
     }
+    if (cpu) *cpu = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() * RATE / (static_cast<double>(blocks) * BLOCK);
+    stage.change(liveRig(setup(s.guitar == 0 ? 1 : 0, 0)));            // change guitar while it rings
+    for (int b = 0; b < 8; ++b) stage.render(out.data(), BLOCK, 0.8);
+    if (!stage.done()) ok = false;
+    if (std::fabs(out[2 * BLOCK - 1]) > 1e-6) ok = false;
     ok = ok && peak <= 1 && quietest > 0.01;
-    char line[160];
-    std::snprintf(line, sizeof line, "%-4s live: every key on 3 guitars  peak %.2f  quietest key %.2f  cpu %.0f%%",
-                  ok ? "ok" : "FAIL", peak, quietest, 100 * used * RATE / (static_cast<double>(blocks) * BLOCK));
+    const Guitar& g = guitars()[s.guitar]; char line[160];
+    std::snprintf(line, sizeof line, "%-4s live: %-18s %-18s %-9s peak %.2f  quietest key %.2f", ok ? "ok" : "FAIL", g.name,
+                  g.positions[s.position].name, g.acoustic ? "-" : AMPS[s.amp].name, peak, quietest);
     return {ok, line};
 }
 
 // The bend keys must reach the sound of the live program.
 static Result testLiveBend() {
-    Stage stage; Hand hand; std::string label; std::vector<float> out(BLOCK * 2), x;
+    Stage stage(liveRig(setup(0, 0))); Hand hand; std::string label; std::vector<float> out(BLOCK * 2), x;
     stage.add(hand.play('r', label));
     for (int b = 0; b < RATE * 3 / 2 / BLOCK; ++b) {
-        stage.finger(b > 20, false); stage.render(out.data(), BLOCK, 0, 0.8);
+        stage.finger(b > 20, false); stage.render(out.data(), BLOCK, 0.8);
         for (int i = 0; i < BLOCK; ++i) x.push_back(out[2 * i]);
     }
     const double f0 = 82.41 * std::pow(2, HIGH[3] / 12.0);
@@ -1044,16 +1193,59 @@ static Result testLiveBend() {
     return {ok, std::string(ok ? "ok  " : "FAIL") + " live: key 9 bends the note"};
 }
 
+// Out of phase, two pickups cancel each other's lows.
+static Result testPhase() {
+    const auto lows = [](int guitar) {
+        const std::vector<float> x = record(guitars()[guitar], 1, {{0.0, 0, 0, 0.5, 1, true}}, RATE * 3 / 2);
+        double all = 0; for (float v : x) all += static_cast<double>(v) * v;
+        return strengthAt(x, RATE / 5, RATE, 82.41) / std::sqrt(all / x.size());
+    };
+    const double dB = 20 * std::log10(lows(6) / lows(4));
+    char line[120]; const bool ok = dB < -4;
+    std::snprintf(line, sizeof line, "%-4s both pickups out of phase: low E is %.0f dB weaker than in phase", ok ? "ok" : "FAIL", -dB);
+    return {ok, line};
+}
+
+// The pickup switch and the amp must not stop a ringing chord, or click.
+static Result testSwitch(const Setup& from, const Setup& to) {
+    Stage stage(liveRig(from)); Hand hand; std::string label; std::vector<float> out(BLOCK * 2), x;
+    stage.add(hand.play('1', label));
+    const int half = RATE / 2 / BLOCK;
+    for (int b = 0; b < 2 * half; ++b) {
+        if (b == half) stage.change(liveRig(to));
+        stage.render(out.data(), BLOCK, 0.8);
+        for (int i = 0; i < BLOCK; ++i) x.push_back(out[2 * i]);
+    }
+    const auto loud = [&](int at) { double e = 0; for (int i = at; i < at + RATE / 10; ++i) e += x[i] * x[i]; return std::sqrt(e / (RATE / 10)); };
+    const auto jump = [&](int at, int len) { double j = 0; for (int i = at; i < at + len; ++i) j = std::max(j, std::fabs(static_cast<double>(x[i] - x[i - 1]))); return j; };
+    const int at = half * BLOCK, len = RATE / 20;
+    const double before = loud(at - RATE / 10), after = loud(at + RATE / 20);
+    const double rough = jump(at, len) / std::max(jump(at - len, len), jump(at + 2 * len, len));
+    const bool ok = after > 0.3 * before && rough < 1.5; char line[200];
+    std::snprintf(line, sizeof line, "%-4s switch while ringing: %s, %s to %s, %s   level x%.2f   roughest step x%.2f", ok ? "ok" : "FAIL",
+                  guitars()[from.guitar].positions[from.position].name, AMPS[from.amp].name, guitars()[to.guitar].positions[to.position].name, AMPS[to.amp].name, after / before, rough);
+    return {ok, line};
+}
+
 static int selfTest() {
-    std::vector<std::future<Result>> jobs;
-    for (int g = 0; g < 2; ++g) for (int s = 0; s < 6; ++s) for (int fret : {0, 12}) jobs.push_back(std::async(std::launch::async, testString, g, s, fret));
-    for (double b : {0.0, BEND}) for (double v : {0.0, VIBRATO}) jobs.push_back(std::async(std::launch::async, testFinger, b, v));
+    std::vector<std::function<Result()>> jobs;
+    for (int g = 0; g < static_cast<int>(guitars().size()); ++g) jobs.push_back([g] { return testTuning(g); });
+    for (double b : {0.0, BEND}) for (double v : {0.0, VIBRATO}) jobs.push_back([b, v] { return testFinger(b, v); });
+    jobs.push_back(testLiveBend); jobs.push_back(testPhase);
+    for (int g : {2, 6}) for (int a = 0; a < 3; ++a) {
+        const int count = static_cast<int>(guitars()[g].positions.size());
+        for (int p = 0; p < count; ++p) jobs.push_back([=] { return testSwitch({g, p, a}, {g, (p + 1) % count, a}); });
+        jobs.push_back([=] { return testSwitch({g, 1, a}, {g, 1, (a + 1) % 3}); });
+    }
+    for (int g = 0; g < static_cast<int>(guitars().size()); ++g)
+        for (int p = 0; p < static_cast<int>(guitars()[g].positions.size()); ++p)
+            for (int a = 0; a < (guitars()[g].acoustic ? 1 : 3); ++a) jobs.push_back([g, p, a] { return testLive({g, p, a}, a == 1); });
+    std::vector<Result> results(jobs.size());
+    inParallel(static_cast<int>(jobs.size()), [&](int i) { results[i] = jobs[i](); });
     int failed = 0;
-    for (auto& j : jobs) { const Result r = j.get(); failed += !r.ok; std::puts(r.text.c_str()); }
-    const Result live = testLive();                                   // alone, so its timing is fair
-    failed += !live.ok; std::puts(live.text.c_str());
-    const Result bend = testLiveBend();
-    failed += !bend.ok; std::puts(bend.text.c_str());
+    for (const Result& r : results) { failed += !r.ok; std::puts(r.text.c_str()); }
+    double cpu = 0; testLive(setup(4, 2), false, &cpu);               // alone, so the timing is fair
+    std::printf("Live playing uses %.0f%% of one core.\n", cpu * 100);
     std::puts(failed ? "Some checks failed." : "All checks passed.");
     return failed ? 1 : 0;
 }
@@ -1065,9 +1257,11 @@ int main(int argc, char** argv) {
     if (argc < 2) return runLive();
     const std::string arg = argv[1];
     if (arg == "--test") return selfTest();
+    if (arg == "--list") { int n = 0; for (const Guitar& g : guitars()) std::printf("%2d  %-18s %s\n", ++n, g.name, g.about); return 0; }
     if (arg.empty() || arg[0] == '-') {
         std::puts("strings            play live with the keyboard\n"
                   "strings <folder>   write the demo WAV files\n"
+                  "strings --list     list the guitars\n"
                   "strings --test     check every string and key");
         return arg == "--help" ? 0 : 1;
     }
