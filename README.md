@@ -62,4 +62,5 @@ The terminal must be at least 80 x 24.
 
 ## Licence
 
-The parts from Firing Order are MIT, by Meenic: see `LICENSE-firing-order`.
+[MIT](LICENSE). The parts from Firing Order are also MIT, by Meenic: see
+[LICENSE-firing-order](LICENSE-firing-order).
