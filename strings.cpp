@@ -34,6 +34,7 @@
   #include <dlfcn.h>
   #include <fcntl.h>
   #include <signal.h>
+  #include <sys/ioctl.h>
   #include <termios.h>
   #include <unistd.h>
   #if defined(__APPLE__)
@@ -315,6 +316,9 @@ static const std::vector<Guitar>& guitars() {
     return list;
 }
 
+// What the screen shows of a string.
+struct StringView { int fret = 0; double level = 0; bool latest = false; };
+
 // Plays notes one sample at a time.
 class Player {
 public:
@@ -322,10 +326,10 @@ public:
         struct Place { double pos, level; };
         std::vector<Place> places; double farthest = 0;
         for (size_t p = 0; p < g.pickups.size(); ++p) {
-            const double level = g.positions[position].level[p], pos = g.pickups[p].pos;
-            if (level == 0) continue;
-            if (g.pickups[p].humbucker) { places.push_back({pos - 0.014, level / 2}); places.push_back({pos + 0.014, level / 2}); }
-            else places.push_back({pos, level});
+            const double part = g.positions[position].level[p], pos = g.pickups[p].pos;
+            if (part == 0) continue;
+            if (g.pickups[p].humbucker) { places.push_back({pos - 0.014, part / 2}); places.push_back({pos + 0.014, part / 2}); }
+            else places.push_back({pos, part});
         }
         for (const Place& p : places) farthest = std::max(farthest, p.pos);
         for (int i = 0; i < 6; ++i) {
@@ -340,10 +344,11 @@ public:
         for (int i = 0; i < 6; ++i) {
             auto coils = std::move(str[i].coils);
             str[i] = from.str[i]; str[i].coils = std::move(coils);
-            next[i] = from.next[i]; latest[i] = from.latest[i];
+            next[i] = from.next[i]; latest[i] = from.latest[i]; fret[i] = from.fret[i]; level[i] = from.level[i];
         }
         score = from.score; n = from.n;
     }
+    StringView view(int i) const { return {fret[i], level[i], latest[i]}; }
     // Event times count from now.
     void add(const Score& s) {
         if (std::any_of(s.begin(), s.end(), [](const Event& e) { return e.pluck; })) std::fill(latest, latest + 6, false);
@@ -368,11 +373,13 @@ public:
         for (int i = 0; i < 6; ++i) {
             if (next[i].t >= 0 && t >= next[i].t) {
                 str[i].note(next[i].e.fret, next[i].e.mute);
-                str[i].pluck(next[i].e.strength);
+                str[i].pluck(next[i].e.strength); fret[i] = next[i].e.fret;
                 str[i].bendTo = next[i].e.bend; str[i].vibratoTo = next[i].e.vibrato;
                 next[i].t = -1;
             }
-            bridge += str[i].step(pickPos, pickup);
+            const double v = str[i].step(pickPos, pickup);
+            level[i] = std::max(level[i] * FALL, std::fabs(v));
+            bridge += v;
         }
         return usePickup ? pickup : bridge;
     }
@@ -380,7 +387,8 @@ private:
     static constexpr double TOUCH = 0.012;                           // the hand touches the string before the next note
     struct Pending { double t = -1; Event e{}; };
     double pickPos; String str[6]; Pending next[6]; Score score;
-    bool latest[6]{};
+    static constexpr double FALL = 1 - 12 / SR;                      // the level shown falls this fast
+    bool latest[6]{}; int fret[6]{}; double level[6]{};
     uint64_t n = 0;
 };
 
@@ -493,6 +501,7 @@ public:
     }
     void takeOver(const Rig& from) { if (from.guitar == guitar) player.takeOver(from.player); }
     void add(const Score& s) { player.add(s); }
+    StringView view(int i) const { return player.view(i); }
     void finger(double bend, double vibrato) { player.finger(bend, vibrato); }
     void step(double& l, double& r) {
         for (int i = 0; i < OVER; ++i) {
@@ -698,8 +707,31 @@ private:
 
 static std::atomic<bool> g_quit{false};
 
-// Send text to the terminal in one go.
-static void screenWrite(const std::string& s) { std::fwrite(s.data(), 1, s.size(), stdout); std::fflush(stdout); }
+// Send a UTF-8 string to the terminal in one go.
+static void screenWrite(const std::string& s) {
+#if defined(_WIN32)
+    const int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), nullptr, 0);
+    std::wstring w(static_cast<size_t>(n), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), &w[0], n);
+    DWORD done = 0;
+    WriteConsoleW(GetStdHandle(STD_OUTPUT_HANDLE), w.data(), static_cast<DWORD>(n), &done, nullptr);
+#else
+    std::fwrite(s.data(), 1, s.size(), stdout); std::fflush(stdout);
+#endif
+}
+
+struct Size { int columns = 80, rows = 24; };
+static Size terminalSize() {
+    Size s;
+#if defined(_WIN32)
+    CONSOLE_SCREEN_BUFFER_INFO b;
+    if (GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &b)) s = {b.srWindow.Right - b.srWindow.Left + 1, b.srWindow.Bottom - b.srWindow.Top + 1};
+#else
+    winsize w{};
+    if (ioctl(1, TIOCGWINSZ, &w) == 0 && w.ws_col > 0) s = {w.ws_col, w.ws_row};
+#endif
+    return s;
+}
 
 enum Key { KUp = 1000, KDown, KLeft, KRight };
 
@@ -807,6 +839,12 @@ static int keyIn(const char* row, int key) {
     return p ? static_cast<int>(p - row) : -1;
 }
 
+// Semitones above the open low E.
+static std::string noteName(int semitones) {
+    static const char* names[12] = {"E", "F", "F#", "G", "G#", "A", "A#", "B", "C", "C#", "D", "D#"};
+    return names[semitones % 12];
+}
+
 struct Hand {
     bool damped = false, down = true;
     int chord = 0;
@@ -834,10 +872,6 @@ struct Hand {
         return s;
     }
 private:
-    static std::string noteName(int semitones) {
-        static const char* names[12] = {"E", "F", "F#", "G", "G#", "A", "A#", "B", "C", "C#", "D", "D#"};
-        return names[semitones % 12];
-    }
     static void strike(Score& s, const Frets& f, double strength, bool down, double mute, double spread) {
         for (int i = 0; i < 6; ++i) if (f[i] < 0) s.push_back({0, i, 0, 0, 0, false});   // silence the strings it leaves out
         strum(s, 0, f, strength, down, mute, spread);
@@ -849,6 +883,7 @@ class Stage {
 public:
     explicit Stage(std::unique_ptr<Rig> first) : rig(std::move(first)) {}
     void add(const Score& s) { rig->add(s); }
+    StringView view(int i) const { return rig->view(i); }
     void finger(bool bend, bool vibrato) {
         for (Rig* r : {rig.get(), leaving.get()}) if (r) r->finger(bend ? BEND : 0, vibrato ? VIBRATO : 0);
     }
@@ -884,40 +919,108 @@ private:
     }
 };
 
-static std::string screen(const Setup& now, const Hand& hand, double volume, const std::string& label, double cpu, bool bend, bool vibrato) {
-    std::string o = "\x1b[H"; char line[200];
-    auto put = [&](const std::string& s) { o += s + "\x1b[K\r\n"; };
-    put("\x1b[1m  STRINGS\x1b[0m   simulated live, no samples");
-    put("");
-    const auto& all = guitars(); const Guitar& g = all[now.guitar];
-    for (size_t i = 0; i < all.size(); ++i) {
-        std::snprintf(line, sizeof line, "%s %-17s \x1b[0m", static_cast<int>(i) == now.guitar ? "\x1b[7m" : "", all[i].name);
-        o += line;
-        if (i % 4 == 3 || i + 1 == all.size()) put("");
+// Everything the screen shows.
+struct View {
+    Setup setup; bool damped = false, bend = false, vibrato = false;
+    double volume = 0, out = 0, cpu = 0;
+    std::string label;
+    StringView strings[6];
+    bool lit[128]{};                                                 // keys pressed a moment ago
+};
+
+// 256-colour codes.
+enum Colour { Dim = 242, Faint = 238, Text = 252, Gold = 220, Blue = 75, Green = 114, Orange = 215, Purple = 176, Red = 203 };
+static std::string ink(int colour) { return "\x1b[38;5;" + std::to_string(colour) + "m"; }
+static std::string paper(int colour) { return "\x1b[48;5;" + std::to_string(colour) + "m"; }
+static const std::string PLAIN = "\x1b[0m", BOLD = "\x1b[1m";
+
+static std::string padded(std::string s, size_t width) { if (s.size() < width) s.append(width - s.size(), ' '); return s; }
+static std::string chosen(const std::string& s, bool on, int colour) {
+    return on ? BOLD + ink(16) + paper(colour) + " " + s + " " + PLAIN : ink(Dim) + " " + s + " " + PLAIN;
+}
+static std::string meter(double x, int width, int colour) {
+    const int full = static_cast<int>(std::lround(clampd(x, 0, 1) * width));
+    std::string s = ink(colour);
+    for (int i = 0; i < width; ++i) { if (i == full) s += ink(Faint); s += "\u2501"; }
+    return s + PLAIN;
+}
+
+// One key: its letter and what it plays.
+static std::string keyCap(const View& v, char key, const std::string& what, int colour, bool on = false) {
+    const char low = static_cast<char>(key >= 'A' && key <= 'Z' ? key + 32 : key);
+    const std::string face = std::string(1, key) + " " + padded(what, 4);
+    if (on || v.lit[static_cast<int>(low)]) return BOLD + ink(16) + paper(colour) + face + PLAIN + " ";
+    return paper(236) + BOLD + ink(Text) + face.substr(0, 2) + "\x1b[22m" + ink(colour) + face.substr(2) + PLAIN + " ";
+}
+
+// The neck, 1st string on top as in tablature. A ringing string glows and fades with its sound.
+static std::string neckLine(const View& v, int str) {
+    static const int GLOW[7] = {Faint, 94, 136, 178, 214, 220, 228};
+    const StringView& s = v.strings[str];
+    const double loud = s.level > 1e-6 ? clampd(1 + std::log10(s.level / 0.8) / 1.8, 0, 1) : 0;
+    const std::string glow = ink(GLOW[static_cast<int>(std::lround(loud * 6))]);
+    const bool ringing = loud > 0.12;
+    const std::string finger = BOLD + ink(231) + (s.latest && v.bend ? "\u25B2" : s.latest && v.vibrato ? "\u2248" : "\u25CF") + "\x1b[22m" + glow;
+    std::string o = "  " + ink(ringing ? Text : Dim) + "EADGBe"[str] + " " + (ringing && s.fret == 0 ? finger : " ") + ink(Text) + "\u2551" + glow;
+    for (int f = 1; f <= 22; ++f) {
+        o += "\u2500"; o += ringing && s.fret == f ? finger : "\u2500";
+        o += ink(240) + "\u253C" + glow;
     }
-    put(std::string("  ") + g.about);
-    if (g.acoustic) put("");
-    else put(std::string("  pickup \x1b[1m") + g.positions[now.position].name + "\x1b[0m   amp \x1b[1m" + AMPS[now.amp].name + "\x1b[0m");
-    std::snprintf(line, sizeof line, "  last  \x1b[1m%-10s\x1b[0m  damping %-3s   volume %3.0f%%   cpu %3.0f%%",
-                  label.c_str(), hand.damped ? "on" : "off", volume * 100, cpu * 100);
-    put(line);
+    return o + PLAIN;
+}
+
+static std::string screen(const View& v) {
+    std::string o = "\x1b[H";
+    auto put = [&](const std::string& s) { o += s + "\x1b[K\r\n"; };
+    const auto& all = guitars(); const Guitar& g = all[v.setup.guitar];
+
+    put(BOLD + ink(Gold) + "  STRINGS" + PLAIN + ink(Dim) + "  simulated live       " + PLAIN + "volume " + meter(v.volume / 1.5, 12, Text)
+        + "   sound " + meter(v.out > 1e-4 ? 1 + std::log10(v.out) / 2 : 0, 16, v.out > 0.9 ? Red : Green));
     put("");
-    put("  Chords         1    2    3    4    5    6    7    8");
-    put("                 Em   G    C    D    Am   E    A    F      Space strums again");
+    std::string row;
+    for (size_t i = 0; i < all.size(); ++i) {
+        row += chosen(padded(all[i].name, 17), static_cast<int>(i) == v.setup.guitar, Gold);
+        if (i % 4 == 3 || i + 1 == all.size()) { put(" " + row); row.clear(); }
+    }
+    put("  " + ink(Dim) + g.about + PLAIN);
     put("");
-    put("  High notes     Q    W    E    R    T    Y    U    I    O    P");
-    put("                 E    G    A    B    D    E    G    A    B    D");
-    put("  Low notes       A    S    D    F    G    H    J    K    L");
-    put("                  E    G    A    B    D    E    G    A    B");
+    row = "  pickup ";
+    if (g.acoustic) row += ink(Dim) + " none" + PLAIN;
+    else for (size_t i = 0; i < g.positions.size(); ++i) row += chosen(g.positions[i].name, static_cast<int>(i) == v.setup.position, Blue);
+    put(row);
+    row = "  amp    ";
+    if (g.acoustic) row += ink(Dim) + " none" + PLAIN;
+    else for (int i = 0; i < 3; ++i) row += chosen(AMPS[i].name, i == v.setup.amp, Orange);
+    put(row + (v.damped ? "    " + chosen("palm damping", true, Purple) : ""));
     put("");
-    put("  Power chords     Z    X    C    V    B    N    M");
-    put("                   E5   G5   A5   B5   C5   D5   E5     best with high gain");
+    for (int i = 5; i >= 0; --i) put(neckLine(v, i));
+    row = "      " + ink(Dim);
+    for (int f = 1; f <= 22; ++f) row += f == 3 || f == 5 || f == 7 || f == 9 || f == 12 || f == 15 || f == 17 || f == 19 || f == 21 ? (f < 10 ? " " : "") + std::to_string(f) + " " : "   ";
+    put(row + PLAIN);
+    put("  " + BOLD + v.label + PLAIN);
+
+    row = "  ";
+    for (int i = 0; i < 8; ++i) row += keyCap(v, static_cast<char>('1' + i), CHORDS[i].name, Blue);
+    put(row + keyCap(v, '9', "bend", Purple, v.bend) + keyCap(v, '0', "vibr", Purple, v.vibrato));
+    row = "    ";
+    for (int i = 0; ROW_HIGH[i]; ++i) row += keyCap(v, static_cast<char>(ROW_HIGH[i] - 32), noteName(HIGH[i]), Green);
+    put(row);
+    row = "     ";
+    for (int i = 0; ROW_LOW[i]; ++i) row += keyCap(v, static_cast<char>(ROW_LOW[i] - 32), noteName(LOW[i]), Green);
+    put(row);
+    row = "       ";
+    for (int i = 0; ROW_POWER[i]; ++i) row += keyCap(v, static_cast<char>(ROW_POWER[i] - 32), noteName(POWER[i]) + "5", Orange);
+    put(row + " " + ink(Blue) + "chords " + ink(Green) + "notes " + ink(Orange) + "power" + PLAIN);
+
     put("");
-    put(std::string("  Hold after a note: ") + (bend ? "\x1b[7m" : "") + " 9 bend \x1b[0m " + (vibrato ? "\x1b[7m" : "") + " 0 vibrato \x1b[0m");
-    put("  Left/Right guitar   - pickup   = amp   Up/Down volume   Tab palm damping");
-    put("  Enter silence   Esc quit");
-    if (cpu > 0.9) put("  This computer cannot keep up; build with optimisation");
-    return o + "\x1b[J";
+    auto help = [](const char* key, const char* what) {
+        size_t wide = 0; for (const char* p = key; *p; ++p) wide += (*p & 0xC0) != 0x80;
+        return "  " + BOLD + key + PLAIN + ink(Dim) + " " + padded(what, 16 - wide) + PLAIN;      // columns of 19
+    };
+    put(help("\u2190\u2192", "guitar") + help("-", "pickup") + help("=", "amp") + help("\u2191\u2193", "volume"));
+    if (v.cpu > 0.9) o += ink(Red) + "  This computer cannot keep up; build with optimisation" + PLAIN;
+    else o += help("Space", "strum again") + help("Tab", "palm damping") + help("Enter", "silence") + help("Esc", "quit");
+    return o + "\x1b[K\x1b[J";
 }
 
 static int runLive() {
@@ -926,6 +1029,7 @@ static int runLive() {
     std::mutex mx; Score incoming; std::unique_ptr<Rig> next, old;   // mx protects these three
     std::atomic<double> volume{0.8}, cpu{0};
     std::atomic<bool> bend{false}, vibrato{false};
+    StringView strings[6]; double loudest = 0;                       // for the screen, also under mx
     AudioOut audio; std::string err;
     const bool ok = audio.start([&](float* out, int frames) {
         const auto t0 = std::chrono::steady_clock::now();
@@ -936,16 +1040,24 @@ static int runLive() {
         stage.finger(bend, vibrato);
         stage.render(out, frames, volume);
         if (auto gone = stage.done()) { std::lock_guard<std::mutex> l(mx); old = std::move(gone); }     // freed by the screen thread
+        {
+            std::lock_guard<std::mutex> l(mx);
+            for (int i = 0; i < 6; ++i) strings[i] = stage.view(i);
+            for (int i = 0; i < 2 * frames; ++i) loudest = std::max(loudest, std::fabs(static_cast<double>(out[i])));
+        }
         const double used = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
         cpu = cpu * 0.98 + 0.02 * used * RATE / frames;
     }, err);
     if (!ok) { std::fprintf(stderr, "Live sound is not available: %s.\nTo write WAV files: strings wav\n", err.c_str()); return 1; }
 
-    Console con; std::string label = "-";
-    for (unsigned frame = 0; !g_quit; ++frame) {
+    using Clock = std::chrono::steady_clock;
+    Console con; std::string label, shown;
+    Clock::time_point pressed[128]{}, drawn{}; double out = 0; Size size;
+    while (!g_quit) {
         const Setup before = now; const int count = static_cast<int>(guitars().size());
         for (int k : con.poll()) {
             if (k >= 'A' && k <= 'Z') k += 32;
+            if (k > 0 && k < 128) pressed[k] = Clock::now();
             Score s;
             if (k == 27 || k == 3) g_quit = true;
             else if (k == KRight) now = setup((now.guitar + 1) % count, now.amp);
@@ -955,7 +1067,7 @@ static int runLive() {
             else if (k == KUp)    volume = std::min(1.5, volume + 0.1);
             else if (k == KDown)  volume = std::max(0.0, volume - 0.1);
             else if (k == '\t')   hand.damped = !hand.damped;
-            else if (k == '\r' || k == '\n') { stop(s, 0); label = "-"; }
+            else if (k == '\r' || k == '\n') { stop(s, 0); label.clear(); }
             else s = hand.play(k, label);
             if (!s.empty()) { std::lock_guard<std::mutex> l(mx); incoming.insert(incoming.end(), s.begin(), s.end()); }
         }
@@ -965,7 +1077,17 @@ static int runLive() {
         }
         { std::unique_ptr<Rig> dead; std::lock_guard<std::mutex> l(mx); dead = std::move(old); }
         bend = con.held('9'); vibrato = con.held('0');
-        if (frame % 10 == 0) screenWrite(screen(now, hand, volume, label, cpu, bend, vibrato));
+        if (Clock::now() - drawn > std::chrono::milliseconds(30)) {
+            drawn = Clock::now();
+            View v; v.setup = now; v.damped = hand.damped; v.bend = bend; v.vibrato = vibrato; v.volume = volume; v.cpu = cpu; v.label = label;
+            { std::lock_guard<std::mutex> l(mx); std::copy(strings, strings + 6, v.strings); out = std::max(out * 0.85, loudest); loudest = 0; }
+            v.out = out;
+            for (int k = 0; k < 128; ++k) v.lit[k] = drawn - pressed[k] < std::chrono::milliseconds(180);
+            const Size was = size; size = terminalSize();
+            std::string text = size.columns < 80 || size.rows < 24 ? "\x1b[H\x1b[J  Please make the window at least 80 x 24." : screen(v);
+            if (size.columns != was.columns || size.rows != was.rows) text = "\x1b[2J" + text;
+            if (text != shown) { screenWrite(text); shown = text; }
+        }
         std::this_thread::sleep_for(std::chrono::milliseconds(3));
     }
     audio.stop();
@@ -1227,11 +1349,31 @@ static Result testSwitch(const Setup& from, const Setup& to) {
     return {ok, line};
 }
 
+// The screen must fit in 80 x 24 whatever is selected.
+static Result testScreen() {
+    int widest = 0, tallest = 0;
+    for (int g = 0; g < static_cast<int>(guitars().size()); ++g) for (int p = 0; p < static_cast<int>(guitars()[g].positions.size()); ++p) for (int a = 0; a < 3; ++a) {
+        View v; v.setup = {g, p, a}; v.damped = v.bend = true; v.volume = 1.5; v.out = 1; v.label = "Am down";
+        for (int i = 0; i < 6; ++i) v.strings[i] = {i * 4, 1, true};
+        int x = 0, y = 1; const std::string s = screen(v);
+        for (size_t i = 0; i < s.size(); ++i) {
+            const unsigned char c = static_cast<unsigned char>(s[i]);
+            if (c == 27) { ++i; do ++i; while (s[i] < '@'); }
+            else if (c == '\r') x = 0;
+            else if (c == '\n') ++y;
+            else if ((c & 0xC0) != 0x80) widest = std::max(widest, ++x);
+        }
+        tallest = std::max(tallest, y);
+    }
+    const bool ok = widest <= 80 && tallest <= 24;
+    return {ok, std::string(ok ? "ok  " : "FAIL") + " screen: " + std::to_string(widest) + " x " + std::to_string(tallest)};
+}
+
 static int selfTest() {
     std::vector<std::function<Result()>> jobs;
     for (int g = 0; g < static_cast<int>(guitars().size()); ++g) jobs.push_back([g] { return testTuning(g); });
     for (double b : {0.0, BEND}) for (double v : {0.0, VIBRATO}) jobs.push_back([b, v] { return testFinger(b, v); });
-    jobs.push_back(testLiveBend); jobs.push_back(testPhase);
+    jobs.push_back(testLiveBend); jobs.push_back(testPhase); jobs.push_back(testScreen);
     for (int g : {2, 6}) for (int a = 0; a < 3; ++a) {
         const int count = static_cast<int>(guitars()[g].positions.size());
         for (int p = 0; p < count; ++p) jobs.push_back([=] { return testSwitch({g, p, a}, {g, (p + 1) % count, a}); });

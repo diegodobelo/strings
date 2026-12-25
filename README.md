@@ -35,7 +35,8 @@ Without Visual Studio the program is `build/strings`. Keep optimisation on.
 | `Enter` | Silence |
 | `Esc` | Quit |
 
-The terminal must be at least 80 x 24.
+The screen shows the neck: a string glows while it rings, and the dots are your fingers
+(a triangle is a bend). The terminal must be at least 80 x 24.
 
 ## The guitars
 
