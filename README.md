@@ -37,6 +37,7 @@ Without Visual Studio the program is `build/strings`. Keep optimisation on.
 | `Z` to `M` | Power chords |
 | `9` (hold) | Bends the last note up two semitones, like pushing the string |
 | `0` (hold) | Vibrato on the last note |
+| `,` | Plays a 38-second solo on the guitar you chose; again to stop, or play a note to take over |
 | `Tab` | Palm damping on or off |
 | `←` `→` | Change guitar |
 | `-` | Pickup switch |
@@ -88,7 +89,8 @@ To add one, copy an entry in `guitars()` in `strings.cpp` and change the numbers
 | Sound of the acoustic body | `Body` |
 | Distortion and speaker | `AMPS`, `Amp` |
 | Live keys, chords and notes | `CHORDS`, `LOW`, `HIGH`, `POWER` |
-| Demo music | `song()`, `riff()`, `solo()` |
+| The solo | `solo()` |
+| Demo music | `song()`, `riff()` |
 
 ## Not there yet
 
