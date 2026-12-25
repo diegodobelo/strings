@@ -4,6 +4,16 @@ Acoustic and electric guitars simulated live in C++, with no audio samples and n
 third-party libraries. An experiment that grew out of
 [Firing Order](https://github.com/Meenic/firing-order).
 
+![Playing a chord and bending a note on the out-of-phase guitar](media/screenshot.png)
+
+## Download and listen
+
+The [latest release](https://github.com/diegodobelo/strings/releases/latest) has the program for
+64-bit Windows and a few MP3s to hear it first. Unpack the zip and run `strings.exe` in a terminal.
+If Windows says it protected your PC, choose "More info", then "Run anyway": the program isn't signed.
+
+On Linux and macOS, build it yourself.
+
 ## Build and run
 
 ```sh

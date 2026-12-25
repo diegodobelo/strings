@@ -1399,12 +1399,14 @@ int main(int argc, char** argv) {
     if (argc < 2) return runLive();
     const std::string arg = argv[1];
     if (arg == "--test") return selfTest();
+    if (arg == "--version") { std::puts("strings 1.0.0"); return 0; }
     if (arg == "--list") { int n = 0; for (const Guitar& g : guitars()) std::printf("%2d  %-18s %s\n", ++n, g.name, g.about); return 0; }
     if (arg.empty() || arg[0] == '-') {
         std::puts("strings            play live with the keyboard\n"
                   "strings <folder>   write the demo WAV files\n"
                   "strings --list     list the guitars\n"
-                  "strings --test     check every string and key");
+                  "strings --test     check every string and key\n"
+                  "strings --version");
         return arg == "--help" ? 0 : 1;
     }
     return demo(arg);
