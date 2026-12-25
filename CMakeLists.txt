@@ -1,0 +1,28 @@
+cmake_minimum_required(VERSION 3.15)
+project(strings LANGUAGES CXX)
+
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
+add_executable(strings strings.cpp)
+target_compile_features(strings PRIVATE cxx_std_17)
+if(MSVC)
+  target_compile_options(strings PRIVATE /utf-8 /EHsc /W4)
+  target_compile_definitions(strings PRIVATE _CRT_SECURE_NO_WARNINGS)
+else()
+  target_compile_options(strings PRIVATE -Wall -Wextra)
+endif()
+
+if(WIN32)
+  target_link_libraries(strings PRIVATE winmm user32)
+elseif(APPLE)
+  target_link_libraries(strings PRIVATE "-framework AudioToolbox")
+else()
+  find_package(Threads REQUIRED)
+  target_link_libraries(strings PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
+endif()
+
+enable_testing()
+add_test(NAME strings COMMAND strings --test)
