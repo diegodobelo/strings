@@ -4,7 +4,7 @@ Acoustic and electric guitars simulated live in C++, with no audio samples and n
 third-party libraries. An experiment that grew out of
 [Firing Order](https://github.com/Meenic/firing-order).
 
-![Playing a chord and bending a note on the measured guitar](media/screenshot.png)
+![Playing a chord and bending a note on the measured acoustic](media/screenshot.png)
 
 ## Download and listen
 
@@ -61,11 +61,14 @@ The screen shows the neck: a string glows while it rings, and the dots are your 
 | Metal Machine | Ibanez RG |
 | Out-of-phase '59 | "Greeny", Kirk Hammett's 1959 Les Paul |
 | Measured Three | A real Fender Stratocaster, fitted to recordings |
+| Measured Acoustic | A real steel-string acoustic of unknown make, fitted to recordings |
 
 The others use typical dimensions and were not copied from a real instrument. For Measured Three,
 the strings, the pick, the pickups and the coils were worked out from the recorded notes of
-[EGFxSet](https://zenodo.org/records/7044411) (CC BY 4.0). It comes close, but it is not identical.
-The program holds only the resulting numbers, none of the recordings.
+[EGFxSet](https://zenodo.org/records/7044411) (CC BY 4.0). For Measured Acoustic, the
+strings, the pick and the resonances of the wood come from
+[Meta Steel Guitar](https://github.com/facebookincubator/Meta-open-sound) (CC0). They come close,
+but they are not identical. The program holds only the resulting numbers, none of the recordings.
 
 The brand names belong to their owners, who have nothing to do with this project.
 
@@ -77,7 +80,7 @@ To add one, copy an entry in `guitars()` in `strings.cpp` and change the numbers
   trip, filters take away a little energy (more from the highs) and add the stiffness of steel.
 - **Bend and vibrato:** the round trip gets shorter while the string rings.
 - **Pick:** a step in force, let go at one point of the string.
-- **Acoustic:** the force on the bridge goes through dozens of body resonances.
+- **Acoustic:** the force on the bridge goes through the resonances of the body.
 - **Electric:** each pickup coil hears one point of the string. The switch adds them up, or
   subtracts them when they are out of phase. Then come distortion and the speaker.
 
@@ -94,7 +97,7 @@ To add one, copy an entry in `guitars()` in `strings.cpp` and change the numbers
 
 ## Not there yet
 
-- The body resonances were picked by hand, not measured on a real guitar.
+- The body of the first Acoustic was made by hand; only Measured Acoustic has a measured one.
 - One string does not make the others ring.
 - No slides or amplifier feedback.
 - Only tested on Windows.

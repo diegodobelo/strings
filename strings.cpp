@@ -107,6 +107,10 @@ struct Biquad {
         double w = 2 * PI * f / sr, al = std::sin(w) / (2 * q), a0 = 1 + al, c = std::cos(w);
         b1 = (1 - c) / a0; b0 = b2 = b1 / 2; a1 = -2 * c / a0; a2 = (1 - al) / a0;
     }
+    void resonance(double f, double q, double now, double before, double sr) {
+        const double w = 2 * PI * f / sr, r = std::exp(-w / 2 / q);
+        b0 = now; b1 = before; b2 = 0; a1 = -2 * r * std::cos(w); a2 = r * r;
+    }
     double run(double x) {
         double y = b0 * x + z1;
         z1 = b1 * x - a1 * y + z2;
@@ -168,8 +172,12 @@ struct Stiffness {
     }
 };
 
+// Where the wood resonates it takes the energy out of the string, in dB per second.
+struct Drain { double f = 0, q = 1, loss = 0; };
+
 // One full round trip between the bridge and the fret.
 struct Loop {
+    Drain drain; Biquad wood; double part = 0;
     Delay line; OnePole loss, shelf; Stiffness stiff;
     double len = 100, gain = 0, keep = 1, whole = 100, lossDelay = 0, stiffDelay = 0;
     // t60: seconds to fade by 60 dB in the lows; t60hi: the same at 5 kHz; mid: see StringSpec.
@@ -186,6 +194,11 @@ struct Loop {
             const double low = (1 - keep) * shelf.a / std::sqrt(1 - 2 * r * std::cos(w) + r * r);
             lossDelay += std::atan2(low * std::sin(lag), keep + low * std::cos(lag)) / w;
         }
+        if (drain.loss > 0) {
+            part = 1 - std::pow(10, -drain.loss / f / 20); wood.bandpass(drain.f, drain.q, SR);
+            const double off = drain.q * (f / drain.f - drain.f / f), share = part / (1 + off * off);
+            lossDelay -= std::atan2(share * off, 1 - share) * SR / (2 * PI * f);
+        }
         bend(1);
     }
     // shrink: 1 = the plain note, less = higher. The filters add delay too.
@@ -193,6 +206,7 @@ struct Loop {
     double step(double in) {
         double y = loss.lp(stiff.run(line.read(len)));
         if (keep < 1) y = keep * y + (1 - keep) * shelf.lp(y);
+        if (part > 0) y -= part * wood.run(y);
         const double v = in + gain * y;
         line.write(v);
         return v;
@@ -294,6 +308,7 @@ struct Position {                                                    // one posi
     std::vector<double> level;                                       // one per pickup; a minus sign turns its phase around
     double peakHz, q;                                                // the coils and the cable ring here, and cut what is above
 };
+struct Resonance { double f, q, now, before; };                       // its strength: from this sample and the one before
 struct Guitar {
     const char *name, *about;
     bool acoustic;
@@ -302,6 +317,9 @@ struct Guitar {
     std::vector<Pickup> pickups;                                     // neck to bridge
     std::vector<Position> positions;
     int start;                                                       // the position it is known for
+    bool still = false;                                              // the picking hand stays put; otherwise it follows the fretting hand
+    std::vector<Resonance> body = {};                                // acoustic only; empty = the hand-made one
+    Drain drain = {};
 };
 
 // scale in inches, gauge of the 1st string in thousandths of an inch, sustain compared with the first electric.
@@ -347,6 +365,16 @@ static const std::vector<Guitar>& guitars() {
          0.050, {{0.254, false}, {0.151, false}, {0.064, false}},
          {{"neck", {1.71, 0, 0}, 2855, 0.22}, {"neck + middle", {1.27, 1.27, 0}, 3321, 0.12}, {"middle", {0, 2.43, 0}, 1658, 0.22},
           {"middle + bridge", {0, 1.35, 1.35}, 5800, 0.12}, {"bridge", {0, 0, 2.87}, 1521, 0.35}}, 0},
+        // Numbers fitted to Meta Steel Guitar (CC0): https://github.com/facebookincubator/Meta-open-sound. No recordings here either.
+        {"Measured Acoustic", "Fitted to recordings of a real steel-string acoustic", true,
+         {{ 82.41, 1.09e-4, 7.6, 0.83, 23.4}, {110.00, 5.2e-5, 8.3, 0.67, 13.5}, {146.83, 4.1e-5, 12.2, 0.78, 11.9},
+          {196.00, 3.2e-5, 14.5, 1.74, 14.7}, {246.94, 4.8e-5, 12.7, 7.30, 18.6}, {329.63, 2.1e-5, 5.3, 3.75, 4.1}},
+         0.197, {}, {{"none", {}, 0, 0}}, 0, true,
+         {{78.9, 1.04, 0.001033, 0.00268}, {99.2, 7.51, -0.007384, 0.01149}, {192.5, 14.59, -0.05295, 0.007057},
+          {196.2, 0.80, -0.04035, -0.03472}, {700.2, 5.18, -0.6087, 0.5377}, {1083.7, 3.21, 0.256, -1.276},
+          {1152.0, 2.50, 1.582, 0.4036}, {1684.0, 5.01, 1.346, -1.244}, {2698.0, 2.56, 8.299, -7.737},
+          {3532.2, 6.03, 4.371, -5.707}, {6126.3, 1.82, -32.54, 25.29}, {7588.0, 1.27, 62.48, -0.04389}},
+         {193.3, 11.6, 40}},
     };
     return list;
 }
@@ -357,7 +385,7 @@ struct StringView { int fret = 0; double level = 0; bool bent = false, shaking =
 // Plays notes one sample at a time.
 class Player {
 public:
-    Player(const Guitar& g, int position) : pickPos(g.pickPos) {
+    Player(const Guitar& g, int position) : pickPos(g.pickPos), still(g.still) {
         struct Place { double pos, level; };
         std::vector<Place> places; double farthest = 0;
         for (size_t p = 0; p < g.pickups.size(); ++p) {
@@ -368,6 +396,8 @@ public:
         }
         for (const Place& p : places) farthest = std::max(farthest, p.pos);
         for (int i = 0; i < 6; ++i) {
+            str[i].vert.drain = str[i].horiz.drain = g.drain;
+            str[i].horiz.drain.loss *= 0.4;                          // the top moves up and down, not sideways
             str[i].init(g.strings[i], 0x1234567u * (i + 1));
             // A wave passes the far coils first, then the near ones, the bridge, and all of them again.
             const double half = SR / g.strings[i].freq / 2;          // pickups do not move with the fret
@@ -421,7 +451,7 @@ public:
                 if (t - lastPluck > 0.06) std::fill(latest, latest + 6, false);     // closer together is one chord
                 latest[i] = true; lastPluck = t; next[i].t = -1;
             }
-            const double v = str[i].step(pickPos, pickup);
+            const double v = str[i].step(still ? pickPos * SR / str[i].spec.freq / str[i].period : pickPos, pickup);
             level[i] = std::max(level[i] * FALL, std::fabs(v));
             bridge += v;
         }
@@ -433,7 +463,7 @@ private:
     }
     static constexpr double TOUCH = 0.012;                           // the hand touches the string before the next note
     struct Pending { double t = -1; Event e{}; };
-    double pickPos; String str[6]; Pending next[6]; Score score;
+    double pickPos; bool still; String str[6]; Pending next[6]; Score score;
     static constexpr double FALL = 1 - 12 / SR;                      // the level shown falls this fast
     bool latest[6]{}; int fret[6]{}; double level[6]{}, bend[6]{}, vibrato[6]{}, lastPluck = -1;
     uint64_t n = 0;
@@ -473,7 +503,12 @@ private:
 // The guitar body: the air inside, the top plate and many smaller resonances.
 class Body {
 public:
-    Body() {
+    explicit Body(const std::vector<Resonance>& measured) {
+        if (!measured.empty()) {
+            for (const Resonance& m : measured) { Mode x; x.f.resonance(m.f, m.q, m.now, m.before, RATE); x.l = x.r = 1; modes.push_back(x); }
+            return;
+        }
+        hollow = 0.25;
         add(102, 9, 0.6, 0); add(196, 12, 0.55, 0.05); add(285, 14, 0.4, -0.1); add(390, 16, 0.5, 0.1); add(480, 16, 0.4, -0.15);
         Rng rng;
         for (double f = 570; f < 9000; f *= 1.07 + 0.05 * rng.uni()) {
@@ -483,13 +518,13 @@ public:
         direct.set(1500, RATE);
     }
     void run(double x, double& l, double& r) {
-        l = r = 0.25 * direct.hp(x);
+        l = r = hollow * direct.hp(x);
         for (Mode& m : modes) { const double y = m.f.run(x); l += y * m.l; r += y * m.r; }
     }
 private:
     struct Mode { Biquad f; double l, r; };
     std::vector<Mode> modes;
-    OnePole direct;
+    OnePole direct; double hollow = 0;
     void add(double f, double q, double gain, double pan) {
         Mode m; m.f.bandpass(f, q, RATE); m.l = gain * (1 - pan); m.r = gain * (1 + pan); modes.push_back(m);
     }
@@ -543,7 +578,7 @@ static Setup setup(int guitar, int amp) { return {guitar, guitars()[guitar].star
 class Rig {
 public:
     explicit Rig(const Setup& s)
-        : guitar(s.guitar), acoustic(guitars()[s.guitar].acoustic), player(guitars()[s.guitar], s.position), amp(AMPS[s.amp]), room(acoustic ? 0.20 : 0.15) {
+        : guitar(s.guitar), acoustic(guitars()[s.guitar].acoustic), player(guitars()[s.guitar], s.position), amp(AMPS[s.amp]), body(guitars()[s.guitar].body), room(acoustic ? 0.20 : 0.15) {
         const Position& p = guitars()[s.guitar].positions[s.position];
         if (!acoustic) coil.lowpass(p.peakHz, p.q, SR);
     }
@@ -1062,7 +1097,6 @@ static std::string screen(const View& v) {
     for (int i = 0; ROW_POWER[i]; ++i) row += keyCap(v, static_cast<char>(ROW_POWER[i] - 32), noteName(POWER[i]) + "5", Orange);
     put(row + keyCap(v, SOLO_KEY, "solo", Gold, v.solo));
 
-    put("");
     auto help = [](const char* key, const char* what) {
         size_t wide = 0; for (const char* p = key; *p; ++p) wide += (*p & 0xC0) != 0x80;
         return "  " + BOLD + key + PLAIN + ink(Dim) + " " + padded(what, 16 - wide) + PLAIN;      // columns of 19
@@ -1301,7 +1335,7 @@ static int demo(const std::string& dir) {
         std::string name = "guitar_" + std::to_string(g + 1) + "_";
         for (const char* p = guitars()[g].name; *p; ++p) if (*p != '\'') name += *p == ' ' || *p == '-' ? '_' : static_cast<char>(std::tolower(*p));
         add(name + "_clean", setup(g, 0), picked, 8);
-        add(name + "_crunch", setup(g, 1), lead, 7);
+        if (!guitars()[g].acoustic) add(name + "_crunch", setup(g, 1), lead, 7);
     }
     add("7_solo_distorted", setup(1, 2), solo(), 40);
     inParallel(static_cast<int>(tracks.size()), [&](int i) {
@@ -1530,7 +1564,7 @@ int main(int argc, char** argv) {
     if (argc < 2) return runLive();
     const std::string arg = argv[1];
     if (arg == "--test") return selfTest();
-    if (arg == "--version") { std::puts("strings 1.2.0"); return 0; }
+    if (arg == "--version") { std::puts("strings 1.3.0"); return 0; }
     if (arg == "--list") { int n = 0; for (const Guitar& g : guitars()) std::printf("%2d  %-18s %s\n", ++n, g.name, g.about); return 0; }
     if (arg.empty() || arg[0] == '-') {
         std::puts("strings            play live with the keyboard\n"
