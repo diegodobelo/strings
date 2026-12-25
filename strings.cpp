@@ -136,19 +136,34 @@ struct Delay {
 // =============================================================================
 
 // Steel strings are a little stiff: high harmonics travel faster and end up
-// slightly sharp. A row of all-pass filters does the same.
+// slightly sharp. A few all-pass filters do the same.
 struct Stiffness {
-    static constexpr int N = 6;
-    double c = 0, d = 1, z[N]{};
+    struct Section { double a1 = 0, a2 = 0, s1 = 0, s2 = 0, angle = 0, radius = 0; } sections[4];
+    // Fitted to the formula of a stiff string: angle and radius of each section, and how they follow B.
     void set(double B, double period) {
-        const double want = 12.0 / N * B * period * period * period / (8 * PI * PI);   // d^3 - d
-        double lo = 1, hi = 200;
-        for (int i = 0; i < 60; ++i) { d = 0.5 * (lo + hi); (d * d * d - d < want ? lo : hi) = d; }
-        c = (1 - d) / (1 + d);
+        static const double FIT[4][4] = {{0.8561, -0.2750, 1.6090, -0.2231}, {2.0164, -0.2788, 1.5275, -0.2007},
+                                         {3.0627, -0.2661, 1.2972, -0.0520}, {2.5990, -0.2706, 1.4191, -0.1494}};
+        const double w = 2 * PI / period, k = std::log(std::max(B, 1e-6) / 1e-4);
+        for (int i = 0; i < 4; ++i) {
+            Section& s = sections[i]; const double* c = FIT[i];
+            s.angle = std::min(w * std::exp(c[0] + c[1] * k), 2.8);
+            s.radius = std::exp(-w * std::exp(c[2] + c[3] * k));
+            s.a1 = -2 * s.radius * std::cos(s.angle); s.a2 = s.radius * s.radius;
+        }
     }
-    double phaseDelay(double f) const { const double w = 2 * PI * f / SR; return N * 2 * std::atan(d * std::tan(w / 2)) / w; }
+    double phaseDelay(double f) const {
+        const double w = 2 * PI * f / SR;
+        double phase = 0;
+        for (const Section& s : sections) for (double a : {w - s.angle, w + s.angle})
+            phase += w + 2 * std::atan2(s.radius * std::sin(a), 1 - s.radius * std::cos(a));
+        return phase / w;
+    }
     double run(double x) {
-        for (double& s : z) { const double y = c * x + s; s = x - c * y; x = y; }
+        for (Section& s : sections) {
+            const double y = s.a2 * x + s.s1;
+            s.s1 = s.a1 * (x - y) + s.s2; s.s2 = x - s.a2 * y;
+            x = y;
+        }
         return x;
     }
 };
@@ -164,7 +179,7 @@ struct Loop {
         const double dB = std::max(1e-4, 60 / f * (1 / t60hi - 1 / t60));
         loss.set(std::min(5000 / std::sqrt(std::pow(10, dB / 10) - 1), SR * 0.45));
         stiff.set(B, period);
-whole = period; lossDelay = loss.phaseDelay(f); stiffDelay = stiff.phaseDelay(f);
+        whole = period; lossDelay = loss.phaseDelay(f); stiffDelay = stiff.phaseDelay(f);
         bend(1);
     }
     // shrink: 1 = the plain note, less = higher. The filters add delay too.
