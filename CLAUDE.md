@@ -1,0 +1,133 @@
+# Strings: project notes
+
+Read this first when starting a new session. `README.md` is for people who use the program;
+this file is for whoever continues the work.
+
+## What it is
+
+Acoustic and electric guitars simulated live in the terminal, in C++17, with no audio samples and
+no third-party libraries. Everything is in `strings.cpp`. It grew out of
+[Firing Order](https://github.com/Meenic/firing-order), by Meenic, a separate project that must not be changed from here.
+
+**Goal:** more real guitars, electric and acoustic. Take recordings of single notes, work out the
+parameters from them, simulate the same notes and compare. Nobody on the project has an instrument
+to record, so the recordings must be public and their licence must allow this use.
+
+**State:** version 1.3.0 is published at https://github.com/diegodobelo/strings, with nine guitars.
+Two were fitted to recordings:
+
+| Guitar | Recordings | Average difference on unseen notes |
+|---|---|---|
+| Measured Three (Stratocaster) | [EGFxSet](https://zenodo.org/records/7044411), CC BY 4.0, credit required | 5.2 dB (6.8 for Single-coil Three) |
+| Measured Acoustic | [Meta Steel Guitar](https://github.com/facebookincubator/Meta-open-sound), CC0 | 6.2 dB (9.8 for Acoustic) |
+
+The two rows were measured in different ways, so do not compare them with each other.
+
+## Working rules
+
+- Code, comments, commits and repository documents in English. Talk to the user in Portuguese.
+- Commit, push and publish only when the user asks. Until then, work on a branch.
+- Never publish the recordings, only the numbers. Credit the source in `strings.cpp` and `README.md`.
+- Let the user listen before calling a guitar done. Their ear found what the averages missed: a muffled
+  tone, a loudness difference and a note that never stopped ringing.
+- The user may have `strings.exe` open, which blocks the build. Do not close it; build in another folder.
+- The screen must fit 80 x 24. With nine guitars it uses all 24 rows, so more than 12 guitars need a new layout.
+- `README.md` says who made what: keep its guitar table, its credits and "Not there yet" up to date.
+
+## How the sound is made
+
+Simulation runs at 192 kHz and comes out at 48 kHz.
+
+1. `String`: two `Loop`s, one per direction of swing. A loop is a delay of one round trip, with loss
+   filters, `Stiffness` (all-pass filters) and, on the measured acoustic, `Drain`.
+2. `StringSpec`: frequency, stiffness, `t60` (fade in the lows), `t60hi` (at 5 kHz), `mid` (extra loss
+   above 900 Hz) and `bright` (of the pluck).
+3. Electric: `Pickup` positions and `Position` (levels and coil peak), then `Amp`. Acoustic: `Body`,
+   resonances in parallel. Then `Room`.
+4. `guitars()` holds every number. `solo()`, `song()` and `riff()` hold the music. `runLive()` is the live program.
+
+## What the recordings taught
+
+- **The picking hand stays put**, about 13 cm from the bridge on the acoustic, whatever the fret
+  (`still = true`). The other eight guitars still move the pick along with the fretting hand.
+- **The wood takes energy from the string.** The top resonates near 193 Hz, so the open G (196 Hz)
+  dies fast. Without `Drain` it rang through the whole phrase.
+- **Each pickup position needs its own coil filter**, and each string its own brightness.
+- **Match loudness before comparing by ear** (`loud.py`, ITU-R BS.1770). The louder one always seems more open.
+- **Keep four significant digits in the resonances.** Rounding to four decimals removed the bass.
+
+## How to fit a guitar
+
+1. Check the licence and the checksum. Keep the download out of the repository.
+2. Set some frets aside for the final check. So far: 1, 4, 8, 10, 14 and 17. Never fit to them.
+3. For each string, measure tuning, stiffness, the level of each harmonic at the pluck and its fade.
+4. Acoustic: separate the pick from the wood, then follow the curve of the wood with about 12 resonances.
+   Electric: fit the pick, the pickup positions and the coils.
+5. Simulate the same notes and compare them by band and time, on the frets set aside.
+6. Write loudness-matched files with the real and the simulated guitar: single notes and a phrase.
+   Look for notes that ring too long in the phrase, not only in single notes.
+7. Add the guitar at the end of `guitars()`, run every check, update `README.md` and ask the user to listen.
+
+## Build and check
+
+```sh
+cmake -S . -B build && cmake --build build --config Release
+build/Release/strings --test     # must end with "All checks passed."
+bash analysis/check.sh           # builds apart, runs the tests, compares the demos with version 1.3.0
+```
+
+When only a new guitar was added, the demos of the others must stay byte-identical.
+
+### The folder `analysis/`
+
+It exists only on the user's computer: git ignores it through `.git/info/exclude`. The scripts are
+rough working tools and their file names are fixed inside. Run the Python ones from `analysis/an`.
+They need Python 3.9 or later and `analysis/requirements.txt`.
+
+| File | What it does |
+|---|---|
+| `check.sh`, `ref/` | All checks, and the demos of 1.3.0 as reference |
+| `chk/check.cpp` | Renders every string and fret of one guitar: `check <index> <strength> <file>` |
+| `an/analyse.py` | Shared tools: onset, harmonics, envelopes, fades |
+| `an/guit.py`, `an/steel1.py` | Load Meta's notes; measure one string into `gt/` |
+| `an/body3.py`, `an/modes.py` | Curve of the wood, then its resonances |
+| `an/drain.py`, `an/refade.py` | What the wood takes from the strings, then the sustain again |
+| `an/cmpac.py`, `an/drone.py` | Compare simulated and real notes; find what rings too long |
+| `an/listen_ac2.py`, `an/loud.py` | Files to listen to; perceived loudness |
+| `an/strat.py`, `an/fitst.py`, `an/coil.py`, `an/bright.py` | The Stratocaster fit |
+| `ac.py`, `body_in.py`, `drain_in.py` | Examples of writing the numbers into `strings.cpp`. Already applied: do not run them again |
+| `levels.cpp`, `shot.py` | Draw the screen into a picture, for `media/screenshot.png` |
+| `steel/`, `audio/` | The downloaded recordings |
+
+`wav/pilot/`, also ignored by git, has the files the user listened to.
+
+## Next steps
+
+In the suggested order. The user has not chosen yet.
+
+1. **Nylon-string acoustic**, from [Meta Nylon Guitar](https://github.com/facebookincubator/Meta-open-sound/releases/tag/meta-nylon-guitar-v1.0.1)
+   (CC0, 348 notes). The method is ready and the sound would be unlike any guitar here. Expect a different
+   pluck (finger rather than pick), lower stiffness and a new body.
+2. **A picking hand that stays put on the electrics.** Try it on Measured Three first, refit its pick and
+   check the unseen notes. It changes how existing guitars sound, so the user must hear it first.
+3. **Gibson SG**, from [EG-IPT](https://zenodo.org/records/15205644) (CC BY 4.0, three pickup positions).
+   The download is 24 GB: ask first.
+4. **Martin HD-28**, from the [Discord SFZ GM Bank](https://github.com/sfzinstruments/Discord-SFZ-GM-Bank).
+   The only acoustic found with a known model, but it has just 15 notes. Confirm the licence (CC0?) in its files.
+
+No suitable recordings of a Telecaster, a Les Paul or an Ibanez were found.
+
+### Known gaps
+
+- Measured Acoustic: strings 1 and 2 are the least faithful (7.3 and 6.9 dB); some notes near 175 and
+  233 Hz ring a little too long; the knock of the pluck on the wood fades too soon, mostly in the bass.
+- One string does not make the others ring. No slides or amplifier feedback.
+- Linux and macOS were never tested.
+
+## Publishing a version
+
+1. Change the version in `CMakeLists.txt` and in `--version` in `strings.cpp`. Refresh the screenshot if the screen changed.
+2. Build, run every check, commit, push `main`, then tag `vX.Y.Z`.
+3. Release on GitHub: a Windows zip with `strings.exe`, `README.md` and both licence files, plus the demo MP3s.
+4. Download it again, compare the files and run `--test` on the program from the zip.
+5. Copy the new demos to `analysis/ref`.
