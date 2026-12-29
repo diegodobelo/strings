@@ -13,7 +13,7 @@ no third-party libraries. Everything is in `strings.cpp`. It grew out of
 parameters from them, simulate the same notes and compare. Nobody on the project has an instrument
 to record, so the recordings must be public and their licence must allow this use.
 
-**State:** version 1.8.0 is published at https://github.com/diegodobelo/strings, with eleven guitars.
+**State:** version 1.9.0 is published at https://github.com/diegodobelo/strings, with eleven guitars.
 Four were fitted to recordings:
 
 | Guitar | Recordings | Average difference on unseen notes |
@@ -35,9 +35,9 @@ next clean note 0.5 s after they were stopped.
 Since 1.8.0 bends, vibrato, slides (live keys `[` and `]`) and palm damping follow what was measured on the SG (EG-IPT, bridge pickup), on every
 guitar. The user tried it and said it worked.
 
-**Committed on the branch `legato-harmonics`, not merged or published yet:** hammer-ons and pull-offs (`;`) and natural harmonics (`.`), fitted to the same recordings. The user
+Since 1.9.0 there are hammer-ons and pull-offs (`;`) and natural harmonics (`.`), fitted to the same recordings. The user
 said the harmonics sound as they imagined and liked the solo better with them. They then asked for a new solo, more rock, with every technique: `solo()`
-was written again (126 beats a minute, 36 s, `wav/pilot/24_*`), and the user then asked for the commit. `sy/raw/solonotes.cpp` checks the pitch of each note.
+was written again (126 beats a minute, 36 s, `wav/pilot/24_*`), and the user approved it for publishing. `sy/raw/solonotes.cpp` checks the pitch of each note.
 
 The guitars were measured in different ways, so do not compare them with each other.
 
@@ -118,7 +118,7 @@ Simulation runs at 192 kHz and comes out at 48 kHz.
 ```sh
 cmake -S . -B build && cmake --build build --config Release
 build/Release/strings --test     # must end with "All checks passed."
-bash analysis/check.sh           # builds apart, runs the tests, compares the demos with version 1.8.0
+bash analysis/check.sh           # builds apart, runs the tests, compares the demos with version 1.9.0
 ```
 
 When only a new guitar was added, the demos of the others must stay byte-identical.
@@ -131,7 +131,7 @@ They need Python 3.9 or later and `analysis/requirements.txt`.
 
 | File | What it does |
 |---|---|
-| `check.sh`, `ref/` | All checks, and the demos of 1.8.0 as reference |
+| `check.sh`, `ref/` | All checks, and the demos of 1.9.0 as reference |
 | `chk/check.cpp` | Renders every string and fret of one guitar: `check <index> <strength> <file>` |
 | `an/analyse.py` | Shared tools: onset, harmonics, envelopes, fades |
 | `an/guit.py`, `an/steel1.py` | Load Meta's notes; measure one string into `gt/` |
