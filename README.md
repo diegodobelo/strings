@@ -41,6 +41,7 @@ Without Visual Studio the program is `build/strings`. Keep optimisation on.
 | `;` | Legato on or off: notes on a string that is ringing are hammered on or pulled off instead of picked |
 | `.` | Natural harmonics on or off: `Q` to `Y` over fret 7, `A` to `H` over fret 12 and `Z` to `N` over fret 5, one key for each string; `1` to `8` and `Space` play all six strings over fret 12 |
 | `,` | Plays a 36-second rock solo on the guitar you chose, using every technique here; again to stop, or play a note to take over |
+| `/` | Plays Greensleeves on the guitar you chose; again for a study by Matteo Carcassi, and again to stop. Try them on Measured Nylon |
 | `Tab` | Palm damping on or off |
 | `←` `→` | Change guitar |
 | `-` | Pickup switch |
@@ -79,6 +80,9 @@ Joakim Borg and Riccardo Pasini (CC BY 4.0). The bends, the vibrato, the slides,
 hammer-ons, the pull-offs, the harmonics and the palm damping of every guitar come from the same recordings. They come close,
 but they are not identical. The program holds only the resulting numbers, none of the recordings.
 
+Greensleeves is an old English tune, arranged here. The study in A major, opus 60 number 3, by Matteo Carcassi (1792-1853) follows the
+[Mutopia Project](https://www.mutopiaproject.org/ftp/CarcassiM/O60/carcassi-op60-03/) score, typeset by Jeff Covey and placed in the public domain.
+
 The brand names belong to their owners, who have nothing to do with this project.
 
 To add one, copy an entry in `guitars()` in `strings.cpp` and change the numbers.
@@ -108,13 +112,13 @@ To add one, copy an entry in `guitars()` in `strings.cpp` and change the numbers
 | Distortion and speaker | `AMPS`, `Amp` |
 | How much the other strings ring | `sympathy` |
 | Live keys, chords and notes | `CHORDS`, `LOW`, `HIGH`, `POWER` |
-| The solo | `solo()` |
+| The solo, Greensleeves and Carcassi | `solo()`, `greensleeves()`, `study()` |
 | Demo music | `song()`, `riff()` |
 
 ## Not there yet
 
 - The body of the first Acoustic was made by hand; only the measured ones have a measured body.
-- Measured Nylon: the low thump of the body is too strong on the first frets of the 1st string.
+- Measured Nylon: the low thump of the body is too strong on the first frets of the 1st string, and the low F# and G are a little too loud.
 - Measured Three: the neck pickup is a little less open than the real one at the start of the note.
 - Measured Horns: on the real one the low E string is a little louder, and the D and G strings quieter.
 - No artificial harmonics or amplifier feedback.

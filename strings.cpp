@@ -463,7 +463,7 @@ static const std::vector<Guitar>& guitars() {
          {{ 82.41, 1.82e-5, 7.7, 0.40, 5.8, 0.36}, {110.00, 1.35e-5, 6.6, 0.57, 1.6, 0.51}, {146.83, 1.49e-5, 7.5, 0.72, 5.9, 0.36},
           {196.00, 1.50e-4, 10.0, 0.33, 37.5, 0.30}, {246.94, 7.42e-5, 6.8, 0.48, 21.4, 0.42}, {329.63, 4.97e-5, 3.2, 0.80, 30.0, 0.71, 1.5}},
          0.235, {}, {{"none", {}, 0, 0}}, 0, true,
-         {{98.1, 38.61, -0.5327, 0.5329}, {159.3, 7.42, -0.1813, 0.1581}, {191.1, 23.12, 1.348, -1.358},
+         {{95.0, 38.61, -0.5327, 0.5329}, {159.3, 7.42, -0.1813, 0.1581}, {191.1, 23.12, 1.348, -1.358},
           {316.4, 9.95, 1.051, -1.019}, {407.6, 41.93, 0.2745, -0.2674}, {508.1, 7.03, 0.6295, -0.5572},
           {1256.7, 4.43, 1.615, -1.572}, {1760.6, 2.15, -1.218, 0.7571}, {3190.6, 2.99, 2.892, -3.663},
           {4838.7, 2.62, -4.998, -2.565}, {7087.7, 0.80, -185.3, 222.1}, {9286.3, 0.80, 390.7, -382.3}},
@@ -599,7 +599,7 @@ private:
 };
 
 constexpr double BEND = 2, VIBRATO = 0.66;                           // semitones
-constexpr char SOLO_KEY = ',';                                       // next to M
+constexpr char SOLO_KEY = ',', TUNE_KEY = '/';
 
 // =============================================================================
 //  4. BODY AND AMPLIFIER
@@ -737,9 +737,10 @@ static std::unique_ptr<Rig> liveRig(const Setup& s) {
     Rig trial = *rig; Score chord;
     for (int i = 0; i < 6; ++i) chord.push_back({i * 0.011, i, Em[i], 0.6, 1, true});
     trial.add(chord);
-    double peak = 1e-9, l, r;
-    for (int n = 0; n < RATE / 2; ++n) { trial.step(l, r); peak = std::max({peak, std::fabs(l), std::fabs(r)}); }
-    rig->gain = (guitars()[s.guitar].acoustic ? 0.7 : AMPS[s.amp].live) / peak;
+    double peak = 1e-9, power = 1e-18, l, r;
+    for (int n = 0; n < RATE / 2; ++n) { trial.step(l, r); peak = std::max({peak, std::fabs(l), std::fabs(r)}); power += (l * l + r * r) / RATE; }
+    // Acoustic: the attack stands far above the rest of the note, so equal peaks would sound much softer than an electric.
+    rig->gain = guitars()[s.guitar].acoustic ? 0.23 / std::sqrt(power) : AMPS[s.amp].live / peak;
     return rig;
 }
 
@@ -1159,7 +1160,7 @@ private:
 
 // Everything the screen shows.
 struct View {
-    Setup setup; bool damped = false, legato = false, harmonics = false, bend = false, vibrato = false, solo = false;
+    Setup setup; bool damped = false, legato = false, harmonics = false, bend = false, vibrato = false, solo = false, tune = false;
     double volume = 0, out = 0, cpu = 0;
     std::string label;
     StringView strings[6];
@@ -1250,7 +1251,7 @@ static std::string screen(const View& v) {
     put(row + keyCap(v, '.', "harm", Purple, v.harmonics));
     row = "       ";
     for (int i = 0; ROW_POWER[i]; ++i) row += keyCap(v, static_cast<char>(ROW_POWER[i] - 32), v.harmonics ? bell(2, i) : noteName(POWER[i]) + "5", v.harmonics ? Green : Orange);
-    put(row + keyCap(v, SOLO_KEY, "solo", Gold, v.solo) + keyCap(v, '[', "sl-", Purple) + keyCap(v, ']', "sl+", Purple));
+    put(row + keyCap(v, SOLO_KEY, "solo", Gold, v.solo) + keyCap(v, '[', "] sl", Purple, v.lit[']']) + keyCap(v, TUNE_KEY, "tune", Gold, v.tune));
 
     auto help = [](const char* key, const char* what) {
         size_t wide = 0; for (const char* p = key; *p; ++p) wide += (*p & 0xC0) != 0x80;
@@ -1346,6 +1347,87 @@ static Score solo() {
     return s;
 }
 
+// Greensleeves, an English tune from the 16th century, in the public domain. Arranged for this program in A minor, for the fingers:
+// the tune on top, and under it a bass and broken chords. 16 bars of 6/8, counted in eighths.
+struct Sung { double at; int string, fret; };
+static const std::vector<std::vector<Sung>> GREEN_TUNE = {
+    {{0, 4, 1}, {2, 4, 3}, {3, 5, 0}, {4.5, 5, 2}, {5, 5, 0}}, {{0, 4, 3}, {2, 4, 0}, {3, 3, 0}, {4.5, 3, 2}, {5, 4, 0}},
+    {{0, 4, 1}, {2, 3, 2}, {3, 3, 2}, {4.5, 3, 1}, {5, 3, 2}}, {{0, 4, 0}, {2, 3, 1}, {3, 2, 2}, {5, 3, 2}},
+    {{0, 4, 1}, {2, 4, 3}, {3, 5, 0}, {4.5, 5, 2}, {5, 5, 0}}, {{0, 4, 3}, {2, 4, 0}, {3, 3, 0}, {4.5, 3, 2}, {5, 4, 0}},
+    {{0, 4, 1}, {1.5, 4, 0}, {2, 3, 2}, {3, 3, 1}, {4.5, 2, 4}, {5, 3, 1}}, {{0, 3, 2}},
+    {{0, 5, 3}, {3, 5, 3}, {4.5, 5, 2}, {5, 5, 0}}, {{0, 4, 3}, {2, 4, 0}, {3, 3, 0}, {4.5, 3, 2}, {5, 4, 0}},
+    {{0, 4, 1}, {2, 3, 2}, {3, 3, 2}, {4.5, 3, 1}, {5, 3, 2}}, {{0, 4, 0}, {2, 3, 1}, {3, 2, 2}},
+    {{0, 5, 3}, {3, 5, 3}, {4.5, 5, 2}, {5, 5, 0}}, {{0, 4, 3}, {2, 4, 0}, {3, 3, 0}, {4.5, 3, 2}, {5, 4, 0}},
+    {{0, 4, 1}, {1.5, 4, 0}, {2, 3, 2}, {3, 3, 1}, {4.5, 2, 4}, {5, 3, 1}}, {}};
+static Score greensleeves() {
+    static const std::vector<Sung> onA{{0, 1, 0}, {1, 2, 2}, {2, 3, 2}, {3, 1, 0}, {4, 2, 2}, {5, 3, 2}}, onG{{0, 0, 3}, {1, 2, 0}, {3, 1, 2}, {4, 2, 0}},
+        low{{0, 1, 0}, {1, 2, 2}, {3, 1, 0}, {4, 2, 2}}, onE{{0, 0, 0}, {1, 2, 2}, {4, 1, 2}}, onC{{0, 1, 3}, {1, 2, 2}, {2, 3, 0}, {3, 4, 1}, {4, 3, 0}},
+        turn{{0, 1, 0}, {1, 2, 2}, {3, 0, 0}}, rest{{0, 1, 0}, {1, 2, 2}, {2, 4, 1}, {3, 5, 0}, {4, 4, 1}, {5, 3, 2}};
+    const std::vector<Sung>* under[15] = {&onA, &onG, &low, &onE, &onA, &onG, &turn, &rest, &onC, &onG, &low, &onE, &onC, &onG, &turn};
+    Score s; const double eighth = 0.38; double t = 0.1, slow = 1;
+    auto pluck = [&](double when, const Sung& n, double strength) { s.push_back({when, n.string, n.fret, strength, 1, true}); };
+    int sung = -1;                                                   // the string that has the tune
+    for (int bar = 0; bar < 15; ++bar) {
+        if (bar == 14) slow = 1.18;                                  // the last bars take their time
+        const std::vector<Sung>& below = *under[bar];
+        for (int i : {0, 1}) if (i != below[0].string) s.push_back({t, i, 0, 0, 0, false});     // the old bass stops
+        for (const Sung& n : below) pluck(t + n.at * eighth * slow, n, (n.at == 0 ? 0.42 : n.string < 2 ? 0.36 : 0.27) * (n.string == 0 && n.fret == 3 ? 0.7 : 1));   // the air in the body booms at that low G
+        for (const Sung& n : GREEN_TUNE[bar]) {
+            const double when = t + n.at * eighth * slow + 0.012;    // the thumb lands first
+            if (sung >= 0 && sung != n.string) {
+                bool busy = false; for (const Sung& b : below) if (b.string == sung && std::fabs(b.at - n.at) < 1) busy = true;
+                if (!busy) s.push_back({when + 0.03, sung, 0, 0, 0, false});
+            }
+            pluck(when, n, (n.at == 0 ? 0.66 : n.at == 3 ? 0.6 : 0.5) * (n.string == 5 && n.fret == 3 ? 1.35 : 1)); sung = n.string;
+        }
+        t += 6 * eighth * slow;
+    }
+    // The last chord, one string after the other, and a harmonic on top.
+    s.push_back({t, 0, 0, 0, 0, false});
+    const Sung last[5] = {{0, 1, 0}, {0, 2, 2}, {0, 3, 2}, {0, 4, 1}, {0, 5, 0}};
+    for (int i = 0; i < 5; ++i) pluck(t + i * 0.07, last[i], i == 2 ? 0.6 : 0.42);
+    s.push_back({t + 6 * eighth, 5, 12, 0.6, 1, true, 0, 0, Way::Harmonic});
+    stop(s, t + 5);
+    std::stable_sort(s.begin(), s.end(), [](const Event& a, const Event& b) { return a.t < b.t; });
+    return s;
+}
+
+// Matteo Carcassi (1792-1853), study in A major, opus 60 number 3, without the repeats. The notes come from the Mutopia Project,
+// public domain, typeset by Jeff Covey from the edition of B. Schott's Soehne; the strings and frets were chosen here.
+// One line for each bar of 4/4, three notes to the beat: string (0 = lowest) and fret. Bar 16 ends in four even notes.
+static const char* const STUDY[24] = {
+    "10 32 42 52 32 42 50 32 42 10 32 42",     "04 34 43 52 34 43 50 34 43 04 34 43",
+    "00 34 43 55 34 43 54 34 43 00 34 43",     "10 36 45 57 36 45 55 36 45 10 36 45",
+    "10 32 42 54 32 42 52 32 42 10 32 42",     "11 30 42 52 30 42 50 30 42 11 30 42",
+    "12 24 32 50 24 32 12 24 32 44 24 32",     "00 31 40 50 31 40 22 -- -- -- -- --",
+    "00 31 40 52 31 40 50 31 40 22 31 40",     "00 32 42 54 32 42 52 32 42 22 32 42",
+    "00 33 42 53 33 42 52 33 42 22 33 42",     "00 34 43 55 34 43 54 34 43 22 34 43",
+    "23 34 43 55 34 43 54 34 43 23 34 43",     "24 32 42 55 32 42 24 32 42 55 32 42",
+    "20 37 47 57 37 47 20 37 47 58 37 47",     "09 3a 49 59 3a 49 36 37 40 50",
+    "10 32 42 52 32 42 50 32 42 10 32 42",     "10 34 43 55 34 43 54 34 43 10 34 43",
+    "10 31 40 52 31 40 50 31 40 10 31 40",     "10 36 45 57 36 45 55 36 45 27 36 45",
+    "24 36 45 57 36 45 56 36 45 24 36 45",     "20 37 47 59 37 47 57 37 47 5a 37 47",
+    "21 32 40 51 32 40 22 31 43 50 31 43",     "10 36 45 55 36 45 32 -- -- -- -- --"};
+static Score study() {
+    Score s; const double third = 60 / 72.0 / 3; double t = 0.1; int bass = -1;
+    for (int bar = 0; bar < 24; ++bar) {
+        const std::string line = STUDY[bar]; const int count = static_cast<int>(line.size() + 1) / 3;
+        auto at = [&](int i) { return count == 12 || i < 6 ? i : 6 + (i - 6) * 1.5; };
+        for (int i = 0; i < count; ++i) {
+            const char a = line[i * 3], b = line[i * 3 + 1]; if (a == '-') continue;
+            const int str = a - '0', fret = b == 'a' ? 10 : b - '0'; const bool first = i % 3 == 0, low = first && str < 3;
+            const double slow = bar == 23 ? 1.25 : bar == 7 || bar == 15 ? 1.08 : 1, when = t + at(i) * third * slow;
+            if (low && str != bass) { if (bass >= 0) s.push_back({when, bass, 0, 0, 0, false}); bass = str; }   // the old bass stops
+            const bool tune = !low && (first || (count < 12 && i > 5));
+            s.push_back({when, str, fret, tune ? 0.62 : low ? (i == 0 ? 0.45 : 0.36) : 0.27, 1, true});
+        }
+        t += 12 * third * (bar == 23 ? 1.25 : bar == 7 || bar == 15 ? 1.08 : 1);
+    }
+    stop(s, t + 2);
+    std::stable_sort(s.begin(), s.end(), [](const Event& a, const Event& b) { return a.t < b.t; });
+    return s;
+}
+
 static int runLive() {
     if (!Console::available()) { std::fprintf(stderr, "Live playing needs a terminal. To write WAV files: strings wav\n"); return 1; }
     Setup now; Stage stage(liveRig(now)); Hand hand;
@@ -1376,13 +1458,16 @@ static int runLive() {
 
     using Clock = std::chrono::steady_clock;
     Console con; std::string label, shown;
-    Clock::time_point pressed[128]{}, drawn{}, soloEnds{}; double out = 0; Size size;
+    Clock::time_point pressed[128]{}, drawn{}, soloEnds{}; double out = 0;
+    enum { SOLO, GREEN, STUDY_3 }; int piece = SOLO;                 // the music that plays by itself
+    static const char* const PIECES[3] = {"Solo", "Greensleeves (/ again: Carcassi)", "Carcassi, study op. 60 no. 3"};
+    Size size;
     while (!g_quit) {
         const Setup before = now; const int count = static_cast<int>(guitars().size());
         for (int k : con.poll()) {
             if (k >= 'A' && k <= 'Z') k += 32;
             if (k > 0 && k < 128) pressed[k] = Clock::now();
-            Score s; const bool soloing = Clock::now() < soloEnds;
+            Score s; const bool soloing = Clock::now() < soloEnds, music = k == SOLO_KEY || k == TUNE_KEY; bool starts = false;
             if (k == 27 || k == 3) g_quit = true;
             else if (k == KRight) now = setup((now.guitar + 1) % count, now.amp);
             else if (k == KLeft)  now = setup((now.guitar + count - 1) % count, now.amp);
@@ -1394,15 +1479,20 @@ static int runLive() {
             else if (k == ';')    hand.legato = !hand.legato;
             else if (k == '.')    hand.harmonics = !hand.harmonics;
             else if (k == '\r' || k == '\n') { stop(s, 0); label.clear(); }
-            else if (k == SOLO_KEY) {                                 // again: stop
+            else if (music) {                                         // again: stop
                 stop(s, 0); label.clear();
-                if (!soloing) { const Score all = solo(); s.insert(s.end(), all.begin(), all.end()); label = "Solo"; }
+                const bool second = soloing && k == TUNE_KEY && piece == GREEN;       // the tune key goes on to the next piece
+                if (!soloing || second || (k == SOLO_KEY) != (piece == SOLO)) {
+                    piece = k == SOLO_KEY ? SOLO : second ? STUDY_3 : GREEN; starts = true;
+                    const Score all = piece == SOLO ? solo() : piece == GREEN ? greensleeves() : study(); s.insert(s.end(), all.begin(), all.end());
+                    label = PIECES[piece];
+                }
             }
             else s = hand.play(k, label);
             if (s.empty()) continue;
-            if (soloing && k != SOLO_KEY) { Score quiet; stop(quiet, 0); s.insert(s.begin(), quiet.begin(), quiet.end()); }   // you take over
-            soloEnds = label == "Solo" ? Clock::now() + std::chrono::milliseconds(static_cast<int>(s.back().t * 1000)) : Clock::time_point{};
-            { std::lock_guard<std::mutex> l(mx); if (soloing || k == SOLO_KEY) { fresh = true; incoming.clear(); } incoming.insert(incoming.end(), s.begin(), s.end()); }
+            if (soloing && !music) { Score quiet; stop(quiet, 0); s.insert(s.begin(), quiet.begin(), quiet.end()); }   // you take over
+            soloEnds = starts ? Clock::now() + std::chrono::milliseconds(static_cast<int>(s.back().t * 1000)) : Clock::time_point{};
+            { std::lock_guard<std::mutex> l(mx); if (soloing || music) { fresh = true; incoming.clear(); } incoming.insert(incoming.end(), s.begin(), s.end()); }
         }
         if (now.guitar != before.guitar || now.position != before.position || now.amp != before.amp) {
             auto rig = liveRig(now);
@@ -1414,8 +1504,8 @@ static int runLive() {
             drawn = Clock::now();
             View v; v.setup = now; v.damped = hand.damped; v.legato = hand.legato; v.harmonics = hand.harmonics; v.bend = bend; v.vibrato = vibrato; v.volume = volume; v.cpu = cpu; v.label = label;
             { std::lock_guard<std::mutex> l(mx); std::copy(strings, strings + 6, v.strings); out = std::max(out * 0.85, loudest); loudest = 0; }
-            v.out = out; v.solo = drawn < soloEnds;
-            if (!v.solo && label == "Solo") label.clear();
+            v.out = out; const bool playing = drawn < soloEnds; v.solo = playing && piece == SOLO; v.tune = playing && piece != SOLO;
+            if (!playing && label == PIECES[piece]) label.clear();
             for (int k = 0; k < 128; ++k) v.lit[k] = drawn - pressed[k] < std::chrono::milliseconds(180);
             const Size was = size; size = terminalSize();
             std::string text = size.columns < 80 || size.rows < 24 ? "\x1b[H\x1b[J  Please make the window at least 80 x 24." : screen(v);
@@ -1522,6 +1612,8 @@ static int demo(const std::string& dir) {
         if (!guitars()[g].acoustic) add(name + "_crunch", setup(g, 1), lead, 7);
     }
     add("7_solo_distorted", setup(1, 2), solo(), 40);
+    add("8_greensleeves_nylon", setup(9, 0), greensleeves(), 44);
+    add("9_carcassi_nylon", setup(9, 0), study(), 88);
     inParallel(static_cast<int>(tracks.size()), [&](int i) {
         Track& t = tracks[i];
         Rig rig(t.setup); rig.add(t.score);
@@ -1740,11 +1832,24 @@ static Result testSolo(const Setup& s) {
     return {ok, line};
 }
 
+// A piece on the nylon guitar: every note of the tune must stand out from its neighbours, one and two semitones away.
+static Result testTune(const char* name, const Score& all, int notes, int seconds) {
+    const Guitar& g = guitars()[9]; const std::vector<float> x = record(g, 0, all, RATE * seconds); int count = 0, wrong = 0;
+    for (const Event& e : all) {
+        if (!e.pluck || e.strength < 0.5 || e.way != Way::Plain) continue;
+        const size_t from = static_cast<size_t>((e.t + 0.03) * RATE); const double f = g.strings[e.string].freq * std::pow(2, e.fret / 12.0);
+        const double own = strengthAt(x, from, RATE * 3 / 20, f); ++count;
+        for (double off : {-2.0, -1.0, 1.0, 2.0}) if (strengthAt(x, from, RATE * 3 / 20, f * std::pow(2, off / 12)) > own) { ++wrong; break; }
+    }
+    const bool ok = wrong == 0 && count == notes;
+    return {ok, std::string(ok ? "ok  " : "FAIL") + " " + name + ": " + std::to_string(count - wrong) + " of " + std::to_string(notes) + " notes of the tune in place"};
+}
+
 // The screen must fit in 80 x 24 whatever is selected.
 static Result testScreen() {
     int widest = 0, tallest = 0;
     for (bool h : {false, true}) for (int g = 0; g < static_cast<int>(guitars().size()); ++g) for (int p = 0; p < static_cast<int>(guitars()[g].positions.size()); ++p) for (int a = 0; a < 3; ++a) {
-        View v; v.harmonics = h; v.setup = {g, p, a}; v.damped = v.bend = v.solo = true; v.volume = 1.5; v.out = 1; v.label = h ? "G#, harmonic over fret 12" : "Am down";
+        View v; v.harmonics = h; v.setup = {g, p, a}; v.damped = v.bend = v.solo = v.tune = true; v.volume = 1.5; v.out = 1; v.label = h ? "G#, harmonic over fret 12" : "Am down";
         for (int i = 0; i < 6; ++i) v.strings[i] = {i * 4, 1, true, true};
         int x = 0, y = 1; const std::string s = screen(v);
         for (size_t i = 0; i < s.size(); ++i) {
@@ -1766,7 +1871,8 @@ static int selfTest() {
     jobs.push_back(testSlide); jobs.push_back(testHarmonics); jobs.push_back(testLegato);
     for (int g : {0, 7, 9, 10}) jobs.push_back([g] { return testLive(setup(g, 0), false, nullptr, true); });
     for (double b : {0.0, BEND}) for (double v : {0.0, VIBRATO}) jobs.push_back([b, v] { return testFinger(b, v); });
-    jobs.push_back(testLiveBend); jobs.push_back(testPhase); jobs.push_back(testScreen);
+    jobs.push_back(testLiveBend); jobs.push_back(testPhase); jobs.push_back(testScreen); 
+    jobs.push_back([] { return testTune("Greensleeves", greensleeves(), 69, 44); }); jobs.push_back([] { return testTune("Carcassi", study(), 51, 88); });
     for (const Setup& s : {Setup{0, 0, 0}, Setup{7, 0, 0}, Setup{1, 0, 2}}) jobs.push_back([s] { return testSolo(s); });
     for (int g : {2, 6}) for (int a = 0; a < 3; ++a) {
         const int count = static_cast<int>(guitars()[g].positions.size());
@@ -1793,7 +1899,7 @@ int main(int argc, char** argv) {
     if (argc < 2) return runLive();
     const std::string arg = argv[1];
     if (arg == "--test") return selfTest();
-    if (arg == "--version") { std::puts("strings 1.9.0"); return 0; }
+    if (arg == "--version") { std::puts("strings 1.10.0"); return 0; }
     if (arg == "--list") { int n = 0; for (const Guitar& g : guitars()) std::printf("%2d  %-18s %s\n", ++n, g.name, g.about); return 0; }
     if (arg.empty() || arg[0] == '-') {
         std::puts("strings            play live with the keyboard\n"

@@ -13,7 +13,7 @@ no third-party libraries. Everything is in `strings.cpp`. It grew out of
 parameters from them, simulate the same notes and compare. Nobody on the project has an instrument
 to record, so the recordings must be public and their licence must allow this use.
 
-**State:** version 1.9.0 is published at https://github.com/diegodobelo/strings, with eleven guitars.
+**State:** version 1.10.0 is published at https://github.com/diegodobelo/strings, with eleven guitars.
 Four were fitted to recordings:
 
 | Guitar | Recordings | Average difference on unseen notes |
@@ -39,6 +39,12 @@ Since 1.9.0 there are hammer-ons and pull-offs (`;`) and natural harmonics (`.`)
 said the harmonics sound as they imagined and liked the solo better with them. They then asked for a new solo, more rock, with every technique: `solo()`
 was written again (126 beats a minute, 36 s, `wav/pilot/24_*`), and the user approved it for publishing. `sy/raw/solonotes.cpp` checks the pitch of each note.
 
+Since 1.10.0 there are two pieces for the nylon guitar on the key `/`: Greensleeves (our own arrangement; the user said it was very good)
+and Carcassi's study op. 60 no. 3 (notes from a public-domain Mutopia score); the user approved both. The user found Measured Nylon too quiet: the live volume of the
+acoustics now follows the mean level of a chord, not its peak, which gave the nylon 5 dB. Against the recordings, our low G was 10 dB too loud, because the
+resonance of the air sat exactly on it: it moved from 98.1 to 95.0 Hz (`ny/boom.py`, `ny/airfit.py`), with the same error on unseen notes (5.3 dB).
+`nylon_in.py` still writes 98.1.
+
 The guitars were measured in different ways, so do not compare them with each other.
 
 ## Working rules
@@ -62,7 +68,7 @@ Simulation runs at 192 kHz and comes out at 48 kHz.
    above 900 Hz) and `bright` (of the pluck).
 3. Electric: `Pickup` positions and `Position` (levels and coil peak), then `Amp`. Acoustic: `Body`,
    resonances in parallel. Then `Room`.
-4. `guitars()` holds every number. `solo()`, `song()` and `riff()` hold the music. `runLive()` is the live program.
+4. `guitars()` holds every number. `solo()`, `greensleeves()`, `study()`, `song()` and `riff()` hold the music. `runLive()` is the live program.
 
 ## What the recordings taught
 
@@ -118,7 +124,7 @@ Simulation runs at 192 kHz and comes out at 48 kHz.
 ```sh
 cmake -S . -B build && cmake --build build --config Release
 build/Release/strings --test     # must end with "All checks passed."
-bash analysis/check.sh           # builds apart, runs the tests, compares the demos with version 1.9.0
+bash analysis/check.sh           # builds apart, runs the tests, compares the demos with version 1.10.0
 ```
 
 When only a new guitar was added, the demos of the others must stay byte-identical.
@@ -131,7 +137,7 @@ They need Python 3.9 or later and `analysis/requirements.txt`.
 
 | File | What it does |
 |---|---|
-| `check.sh`, `ref/` | All checks, and the demos of 1.9.0 as reference |
+| `check.sh`, `ref/` | All checks, and the demos of 1.10.0 as reference |
 | `chk/check.cpp` | Renders every string and fret of one guitar: `check <index> <strength> <file>` |
 | `an/analyse.py` | Shared tools: onset, harmonics, envelopes, fades |
 | `an/guit.py`, `an/steel1.py` | Load Meta's notes; measure one string into `gt/` |
@@ -142,6 +148,7 @@ They need Python 3.9 or later and `analysis/requirements.txt`.
 | `an/strat.py`, `an/fitst.py`, `an/coil.py`, `an/bright.py` | The Stratocaster fit |
 | `ac.py`, `body_in.py`, `drain_in.py` | Examples of writing the numbers into `strings.cpp`. Already applied: do not run them again |
 | `ny/` | The nylon guitar, run from there: `meas.py`, `fades3.py`, `wood2.py`, `direct.py`, `modes2.py`, `render.sh`, `cmpny.py`, `listen_ny.py`; `att.py`, `ear.py` and `dull.py` look at the attack and the highs. The numbers in use are in `gt/final.pkl` and `gt/modes_12.pkl`: running `final2.py` or `modes2.py` again overwrites them |
+| `carcassi/` | `s3.ly` and `s3.mid` (Mutopia), `midi.py`, `finger.py` (chooses strings and frets, writes `tab.txt`) |
 | `nylon_in.py` | Writes the nylon numbers into `strings.cpp`; can be run again: `nylon_in.py 12 2000` |
 | `sh/` | The still hand on the Stratocaster, run from there: `control2.py`, `groups.py` (is there a place?), `soft.py`, `joint.py` (first fit), `decayfit.py`, `final.py`, `sustain.py` (second fit, in `gt/v3.pkl`; running `sustain.py` again overwrites it, and the 1st string's `t60` was set to 5.5 by hand), `two.py v3 v4`, `pick4.py`, `final4.py` (third fit, in `gt/v4.pkl`), `punch.py` (attack by band), `open.py` (highs and tail by band), `build.sh`, `cmp.py`, `listen_sh.py` |
 | `still_in.py` | Writes it into `strings.cpp`: `still_in.py v4 -6.88 -7.28 -7.17 -4.99 -5.23` |
