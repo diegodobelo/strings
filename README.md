@@ -4,7 +4,7 @@ Acoustic and electric guitars simulated live in C++, with no audio samples and n
 third-party libraries. An experiment that grew out of
 [Firing Order](https://github.com/Meenic/firing-order).
 
-![Playing a chord and bending a note on the measured acoustic](media/screenshot.png)
+![Playing a chord and bending a note on the measured nylon guitar](media/screenshot.png)
 
 ## Download and listen
 
@@ -62,12 +62,14 @@ The screen shows the neck: a string glows while it rings, and the dots are your 
 | Out-of-phase '59 | "Greeny", Kirk Hammett's 1959 Les Paul |
 | Measured Three | A real Fender Stratocaster, fitted to recordings |
 | Measured Acoustic | A real steel-string acoustic of unknown make, fitted to recordings |
+| Measured Nylon | A real nylon-string guitar of unknown make, played with the fingers, fitted to recordings |
 
 The others use typical dimensions and were not copied from a real instrument. For Measured Three,
 the strings, the pick, the pickups and the coils were worked out from the recorded notes of
 [EGFxSet](https://zenodo.org/records/7044411) (CC BY 4.0). For Measured Acoustic, the
 strings, the pick and the resonances of the wood come from
-[Meta Steel Guitar](https://github.com/facebookincubator/Meta-open-sound) (CC0). They come close,
+[Meta Steel Guitar](https://github.com/facebookincubator/Meta-open-sound) (CC0), and for
+Measured Nylon from Meta Nylon Guitar, in the same place (CC0). They come close,
 but they are not identical. The program holds only the resulting numbers, none of the recordings.
 
 The brand names belong to their owners, who have nothing to do with this project.
@@ -97,7 +99,8 @@ To add one, copy an entry in `guitars()` in `strings.cpp` and change the numbers
 
 ## Not there yet
 
-- The body of the first Acoustic was made by hand; only Measured Acoustic has a measured one.
+- The body of the first Acoustic was made by hand; only the measured ones have a measured body.
+- Measured Nylon: the low thump of the body is too strong on the first frets of the 1st string.
 - One string does not make the others ring.
 - No slides or amplifier feedback.
 - Only tested on Windows.
