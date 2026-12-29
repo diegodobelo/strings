@@ -84,6 +84,8 @@ To add one, copy an entry in `guitars()` in `strings.cpp` and change the numbers
 - **String:** a delay as long as one round trip between the bridge and the fret. On every
   trip, filters take away a little energy (more from the highs) and add the stiffness of steel.
 - **Bend and vibrato:** the round trip gets shorter while the string rings.
+- **The other strings:** each string moves the bridge a little, and the bridge makes the others ring. It takes from one what it gives to the rest.
+  How much comes from recordings of one real Stratocaster; the other guitars borrow that number.
 - **Pick:** a step in force, let go at one point of the string. On Measured Three and Measured Horns, that point depends on the pickup in use, as in the recordings.
 - **Acoustic:** the force on the bridge goes through the resonances of the body.
 - **Electric:** each pickup coil hears one point of the string. The switch adds them up, or
@@ -96,6 +98,7 @@ To add one, copy an entry in `guitars()` in `strings.cpp` and change the numbers
 | Strings, sustain, pick, pickups | `guitars()`, `electricStrings()` |
 | Sound of the acoustic body | `Body` |
 | Distortion and speaker | `AMPS`, `Amp` |
+| How much the other strings ring | `sympathy` |
 | Live keys, chords and notes | `CHORDS`, `LOW`, `HIGH`, `POWER` |
 | The solo | `solo()` |
 | Demo music | `song()`, `riff()` |
@@ -106,7 +109,6 @@ To add one, copy an entry in `guitars()` in `strings.cpp` and change the numbers
 - Measured Nylon: the low thump of the body is too strong on the first frets of the 1st string.
 - Measured Three: the neck pickup is a little less open than the real one at the start of the note.
 - Measured Horns: on the real one the low E string is a little louder, and the D and G strings quieter.
-- One string does not make the others ring.
 - No slides or amplifier feedback.
 - Only tested on Windows.
 

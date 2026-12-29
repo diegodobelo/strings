@@ -228,7 +228,8 @@ struct String {
     std::vector<Coil> coils;
     OnePole tip1, tip2, scrapeHp, settle;
     Rng rng;
-    double period = 1000, force = 0, scrape = 0, side = 0.25, noise = 0.03, mark = 1, linger = 0;
+    double period = 1000, force = 0, scrape = 0, side = 0.25, noise = 0.03, mark = 1, linger = 0, sympathy = 0, muted = -1;
+    double up = 0, give = 0;                                         // what reaches the bridge up and down, and how far the bridge gives way to it
     double bendTo = 0, vibratoTo = 0;                                // where the finger is going, in semitones
     double push = 0, bent = 0, vibrato = 0, wave = 0;                // where it is now
 
@@ -241,10 +242,13 @@ struct String {
     }
     // mute: 1 = open string, 0 = damped by the hand.
     void note(int fret, double mute) {
+        muted = mute;
         const double f = spec.freq * std::pow(2, fret / 12.0), B = spec.stiffness * std::pow(2, fret / 6.0);
         const double t = 0.08 * std::pow(spec.t60 / 0.08, mute), hi = 0.035 * std::pow(spec.t60hi / 0.035, mute);
         period = SR / f; settle.set(f / 3);
         vert.tune(f * 1.0001, B, t, hi, spec.mid);
+        const double taken = std::min(sympathy, (1 - vert.gain) / 2);  // the bridge takes part of what the string loses, never more
+        give = std::sqrt(taken); vert.gain /= 1 - taken;              // t60 already counts it
         const double more = linger > 0 ? std::pow(linger, mute) : 0;  // a damped string stops both ways
         if (more > 0) horiz.tune(f * 0.9998, B, t * more, hi * more, spec.mid / more);
         else horiz.tune(f * 0.9998, B, t * 1.8, hi * 1.3, spec.mid);
@@ -266,8 +270,8 @@ struct String {
         const double bright = (2500 + 9000 * strength) * spec.bright * std::pow(period * spec.freq / SR, spec.dull); // harder is brighter
         tip1.set(bright); tip2.set(bright * 1.6);
     }
-    // Returns the force on the bridge; pickup gets what the pickup hears.
-    double step(double pickPos, double& pickup) {
+    // Returns the force on the bridge; pickup gets what the pickup hears. shake: what the moving bridge gives back.
+    double step(double pickPos, double& pickup, double shake) {
         finger();
         scrape -= scrape * 350 / SR;
         const double f = tip2.lp(tip1.lp(force)) + scrapeHp.hp(rng.bi()) * scrape * noise;
@@ -275,7 +279,8 @@ struct String {
         // One wave goes straight to the bridge; the other visits the fret first and comes back inverted.
         double in = f - pick.read(std::max(1.0, period * (1 - pickPos)));
         if (mark < 1) in = mark * in + (1 - mark) * (f - settle.lp(f));   // part of the pluck leaves no trace of its place
-        const double v = (1 - side) * vert.step(in) + side * horiz.step(in);
+        up = vert.step(in + give * shake);
+        const double v = (1 - side) * up + side * horiz.step(in);
         tap.write(v);
         for (const Coil& c : coils) pickup += c.level * (tap.read(c.early) - tap.read(c.late));
         return v;
@@ -329,6 +334,7 @@ struct Guitar {
     double scrape = 0.03;                                            // noise of the pick on the string; a fingertip makes less
     double mark = 1;                                                 // how much of the place of the pick is heard: 1 = some harmonics vanish, less = they only weaken
     double linger = 0;                                               // how many times longer the sideways swing sounds, at every pitch; 0 = 1.8 in the lows, 1.3 in the highs
+    double sympathy = 0.002;                                         // how much the strings move the bridge, which makes the others ring; 0 = not at all
 };
 
 // scale in inches, gauge of the 1st string in thousandths of an inch, sustain compared with the first electric.
@@ -425,7 +431,7 @@ public:
         for (int i = 0; i < 6; ++i) {
             str[i].vert.drain = str[i].horiz.drain = g.drain;
             str[i].horiz.drain.loss *= g.sideDrain;                  // the top moves up and down, not sideways
-            str[i].side = g.side; str[i].noise = g.scrape; str[i].mark = g.mark; str[i].linger = g.linger;
+            str[i].side = g.side; str[i].noise = g.scrape; str[i].mark = g.mark; str[i].linger = g.linger; str[i].sympathy = g.sympathy;
             str[i].init(g.strings[i], 0x1234567u * (i + 1));
             // A wave passes the far coils first, then the near ones, the bridge, and all of them again.
             const double half = SR / g.strings[i].freq / 2;          // pickups do not move with the fret
@@ -437,7 +443,7 @@ public:
         for (int i = 0; i < 6; ++i) {
             auto coils = std::move(str[i].coils);
             str[i] = from.str[i]; str[i].coils = std::move(coils);
-            latest[i] = from.latest[i]; fret[i] = from.fret[i]; level[i] = from.level[i]; bend[i] = from.bend[i]; vibrato[i] = from.vibrato[i];
+            latest[i] = from.latest[i]; fret[i] = from.fret[i]; level[i] = from.level[i]; bend[i] = from.bend[i]; vibrato[i] = from.vibrato[i]; rest[i] = from.rest[i];
         }
         carryOn(from);
     }
@@ -465,21 +471,23 @@ public:
         size_t k = 0;
         for (; k < score.size() && score[k].t <= t; ++k) {
             const Event& e = score[k];
-            if (e.pluck) { str[e.string].note(e.fret, 0); next[e.string] = {t + TOUCH, e}; }
+            if (e.pluck) { str[e.string].note(e.fret, 0); next[e.string] = {t + TOUCH, e}; rest[e.string] = PLAYED; }
             else if (e.mute == 1) move(e);
-            else         { str[e.string].note(e.fret, 0.25); next[e.string].t = -1; }
+            else         { str[e.string].note(e.fret, 0.25); next[e.string].t = -1; rest[e.string] = t; }
         }
         if (k) score.erase(score.begin(), score.begin() + static_cast<std::ptrdiff_t>(k));
-        double bridge = 0, pickup = 0;
+        double bridge = 0, pickup = 0, all = 0;
+        // The bridge gives way to the sum of the strings, so it takes from the loud ones what it gives to the others: it can never build up.
+        for (const String& q : str) all -= q.give * q.up;
         for (int i = 0; i < 6; ++i) {
             if (next[i].t >= 0 && t >= next[i].t) {
                 str[i].note(next[i].e.fret, next[i].e.mute);
                 str[i].pluck(next[i].e.strength); fret[i] = next[i].e.fret;
-                move(next[i].e);
+                move(next[i].e); settle(t, next[i].e.mute);
                 if (t - lastPluck > 0.06) std::fill(latest, latest + 6, false);     // closer together is one chord
                 latest[i] = true; lastPluck = t; next[i].t = -1;
             }
-            const double v = str[i].step(still ? pickPos * SR / str[i].spec.freq / str[i].period : pickPos, pickup);
+            const double v = str[i].step(still ? pickPos * SR / str[i].spec.freq / str[i].period : pickPos, pickup, all);
             level[i] = std::max(level[i] * FALL, std::fabs(v));
             bridge += v;
         }
@@ -489,11 +497,17 @@ private:
     void move(const Event& e) {
         str[e.string].bendTo = bend[e.string] = e.bend; str[e.string].vibratoTo = vibrato[e.string] = e.vibrato;
     }
+    // The palm lies on the strings at rest too. Without it they are open again, once the hand that stopped them has left.
+    void settle(double t, double mute) {
+        for (int i = 0; i < 6; ++i) if (t - rest[i] > 0.5 && str[i].muted != mute) str[i].note(0, mute);
+    }
+    static constexpr double PLAYED = 1e18;
     static constexpr double TOUCH = 0.012;                           // the hand touches the string before the next note
     struct Pending { double t = -1; Event e{}; };
     double pickPos; bool still; String str[6]; Pending next[6]; Score score;
     static constexpr double FALL = 1 - 12 / SR;                      // the level shown falls this fast
     bool latest[6]{}; int fret[6]{}; double level[6]{}, bend[6]{}, vibrato[6]{}, lastPluck = -1;
+    double rest[6] = {-1, -1, -1, -1, -1, -1};                       // since when each string is at rest; PLAYED = it is not
     uint64_t n = 0;
 };
 
@@ -1592,7 +1606,7 @@ int main(int argc, char** argv) {
     if (argc < 2) return runLive();
     const std::string arg = argv[1];
     if (arg == "--test") return selfTest();
-    if (arg == "--version") { std::puts("strings 1.6.0"); return 0; }
+    if (arg == "--version") { std::puts("strings 1.7.0"); return 0; }
     if (arg == "--list") { int n = 0; for (const Guitar& g : guitars()) std::printf("%2d  %-18s %s\n", ++n, g.name, g.about); return 0; }
     if (arg.empty() || arg[0] == '-') {
         std::puts("strings            play live with the keyboard\n"
