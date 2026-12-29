@@ -395,6 +395,13 @@ static const std::vector<Guitar>& guitars() {
           {1256.7, 4.43, 1.615, -1.572}, {1760.6, 2.15, -1.218, 0.7571}, {3190.6, 2.99, 2.892, -3.663},
           {4838.7, 2.62, -4.998, -2.565}, {7087.7, 0.80, -185.3, 222.1}, {9286.3, 0.80, 390.7, -382.3}},
          {188.6, 11.2, 133}, 0.052, 0.12, 0.0079},
+        // Numbers fitted to EG-IPT: https://zenodo.org/records/15205644 (CC BY 4.0). It holds none of the recordings.
+        {"Measured Horns", "Fitted to recordings of a real Gibson SG Standard", false,
+         {{ 82.41, 1.55e-04, 9.0, 8.00, 50, 0.13}, {110.00, 8.00e-05, 9.0, 0.30, 10, 0.19}, {146.83, 6.50e-05, 6.0, 0.30, 10, 0.42},
+          {196.00, 1.46e-04, 11.2, 8.00, 50, 0.88}, {246.94, 5.90e-05, 7.5, 3.50, 25, 2.03}, {329.63, 2.90e-05, 7.5, 1.50, 25, 2.03}},
+         0.19, {{0.228, true}, {0.060, true}},
+         {{"neck", {0.917, 0}, 1556, 1.58, 0.19}, {"both", {1.08, 0.746}, 1729, 1.42, 0.10},
+          {"bridge", {0, 2.82}, 1263, 1.15, 0.19}}, 1, true, {}, {}, 0.50, 0.4, 0.03, 0.57, 2.5},
     };
     return list;
 }
@@ -1585,7 +1592,7 @@ int main(int argc, char** argv) {
     if (argc < 2) return runLive();
     const std::string arg = argv[1];
     if (arg == "--test") return selfTest();
-    if (arg == "--version") { std::puts("strings 1.5.0"); return 0; }
+    if (arg == "--version") { std::puts("strings 1.6.0"); return 0; }
     if (arg == "--list") { int n = 0; for (const Guitar& g : guitars()) std::printf("%2d  %-18s %s\n", ++n, g.name, g.about); return 0; }
     if (arg.empty() || arg[0] == '-') {
         std::puts("strings            play live with the keyboard\n"

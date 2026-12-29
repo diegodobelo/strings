@@ -4,7 +4,7 @@ Acoustic and electric guitars simulated live in C++, with no audio samples and n
 third-party libraries. An experiment that grew out of
 [Firing Order](https://github.com/Meenic/firing-order).
 
-![Playing a chord and bending a note on the measured nylon guitar](media/screenshot.png)
+![Playing a chord and bending a note on the measured Gibson SG](media/screenshot.png)
 
 ## Download and listen
 
@@ -63,13 +63,16 @@ The screen shows the neck: a string glows while it rings, and the dots are your 
 | Measured Three | A real Fender Stratocaster, fitted to recordings |
 | Measured Acoustic | A real steel-string acoustic of unknown make, fitted to recordings |
 | Measured Nylon | A real nylon-string guitar of unknown make, played with the fingers, fitted to recordings |
+| Measured Horns | A real Gibson SG Standard from 2005, fitted to recordings |
 
 The others use typical dimensions and were not copied from a real instrument. For Measured Three,
 the strings, the pick, the pickups and the coils were worked out from the recorded notes of
 [EGFxSet](https://zenodo.org/records/7044411) (CC BY 4.0). For Measured Acoustic, the
 strings, the pick and the resonances of the wood come from
 [Meta Steel Guitar](https://github.com/facebookincubator/Meta-open-sound) (CC0), and for
-Measured Nylon from Meta Nylon Guitar, in the same place (CC0). They come close,
+Measured Nylon from Meta Nylon Guitar, in the same place (CC0). Measured Horns was worked out from
+the direct signal of [EG-IPT](https://zenodo.org/records/15205644), by Marco Fiorini, Nicolas Brochec,
+Joakim Borg and Riccardo Pasini (CC BY 4.0). They come close,
 but they are not identical. The program holds only the resulting numbers, none of the recordings.
 
 The brand names belong to their owners, who have nothing to do with this project.
@@ -81,7 +84,7 @@ To add one, copy an entry in `guitars()` in `strings.cpp` and change the numbers
 - **String:** a delay as long as one round trip between the bridge and the fret. On every
   trip, filters take away a little energy (more from the highs) and add the stiffness of steel.
 - **Bend and vibrato:** the round trip gets shorter while the string rings.
-- **Pick:** a step in force, let go at one point of the string. On Measured Three, that point moves with the pickup in use, as in the recordings.
+- **Pick:** a step in force, let go at one point of the string. On Measured Three and Measured Horns, that point depends on the pickup in use, as in the recordings.
 - **Acoustic:** the force on the bridge goes through the resonances of the body.
 - **Electric:** each pickup coil hears one point of the string. The switch adds them up, or
   subtracts them when they are out of phase. Then come distortion and the speaker.
@@ -102,6 +105,7 @@ To add one, copy an entry in `guitars()` in `strings.cpp` and change the numbers
 - The body of the first Acoustic was made by hand; only the measured ones have a measured body.
 - Measured Nylon: the low thump of the body is too strong on the first frets of the 1st string.
 - Measured Three: the neck pickup is a little less open than the real one at the start of the note.
+- Measured Horns: on the real one the low E string is a little louder, and the D and G strings quieter.
 - One string does not make the others ring.
 - No slides or amplifier feedback.
 - Only tested on Windows.
