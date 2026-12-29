@@ -501,6 +501,11 @@ static const std::vector<Guitar>& guitars() {
          0.19, {{0.228, true}, {0.060, true}},
          {{"neck", {0.917, 0}, 1556, 1.58, 0.19}, {"both", {1.08, 0.746}, 1729, 1.42, 0.10},
           {"bridge", {0, 2.82}, 1263, 1.15, 0.19}}, 1, true, {}, {}, 0.50, 0.4, 0.03, 0.57, 2.5},
+        // Numbers fitted to Guitar-TECHS, player 1: https://zenodo.org/records/14963133 (CC BY 4.0). It holds none of the recordings.
+        {"Measured Flats", "Fitted to recordings of a real Ibanez PF300, flat-wound strings", false,
+         {{ 82.41, 2.80e-04, 4.6, 3.49, 300, 0.06, 0.00, 0.27}, {110.00, 1.55e-04, 9.6, 0.11, 46, 0.16, 0.24, 0.43}, {146.83, 8.20e-05, 7.7, 0.16, 35, 0.19, 0.00, 0.36},
+          {196.00, 5.00e-05, 9.3, 0.24, 14, 0.23, 0.00, 0.53}, {246.94, 6.50e-05, 20.0, 1.42, 27, 0.48, 0.26, 0.49}, {329.63, 2.10e-05, 5.0, 1.56, 15, 0.62, 0.37, 0.18}},
+         0.124, {{0.063, true}}, {{"bridge", {4.37}, 2336, 1.25}}, 0, true, {}, {}, 0.50, 0.4, 0.03, 0.42, 2.0},
     };
     return list;
 }
@@ -1201,6 +1206,7 @@ private:
 // Everything the screen shows.
 struct View {
     Bells bells = Bells::Off;
+    bool list = false;                                               // the list of guitars is open
     Setup setup; bool damped = false, legato = false, bend = false, vibrato = false, solo = false, tune = false;
     double volume = 0, out = 0, cpu = 0;
     std::string label;
@@ -1249,21 +1255,37 @@ static std::string neckLine(const View& v, int str) {
     return o + PLAIN;
 }
 
+// The list of guitars, as many rows as there is room for; it scrolls to keep the chosen one in sight.
+constexpr int LIST_ROWS = 12, LIST_TEXT = 54;
+static std::vector<std::string> guitarList(int chosenOne, int room = LIST_ROWS) {
+    const auto& all = guitars(); const int count = static_cast<int>(all.size()), rows = std::min(count, room);
+    const int first = std::max(0, std::min(chosenOne - rows / 2, count - rows));
+    std::vector<std::string> list;
+    for (int i = first; i < first + rows; ++i) {
+        std::string about = all[i].about;
+        if (about.rfind("In the style of ", 0) == 0) about.replace(0, 15, "like");
+        if (about.rfind("Fitted to recordings of ", 0) == 0) about.erase(0, 24);
+        const char* edge = i == first && first > 0 ? "\u25B2" : i == first + rows - 1 && first + rows < count ? "\u25BC" : " ";     // there is more that way
+        const std::string name = " " + padded(all[i].name, 19), what = padded(about.substr(0, LIST_TEXT), LIST_TEXT);
+        list.push_back("  " + (i == chosenOne ? BOLD + ink(16) + paper(Gold) + name + what : paper(236) + ink(Text) + name + ink(Dim + 4) + what) + " " + edge + " " + PLAIN);
+    }
+    return list;
+}
+
 static std::string screen(const View& v) {
     const bool natural = v.bells == Bells::Natural;
     std::string o = "\x1b[H";
-    auto put = [&](const std::string& s) { o += s + "\x1b[K\r\n"; };
+    const std::vector<std::string> list = v.list ? guitarList(v.setup.guitar) : std::vector<std::string>();
+    size_t line = 0; constexpr size_t LIST_TOP = 3;                  // the open list lies over the rows below the guitar's name
+    auto put = [&](const std::string& s) { o += (line >= LIST_TOP && line - LIST_TOP < list.size() ? list[line - LIST_TOP] : s) + "\x1b[K\r\n"; ++line; };
     const auto& all = guitars(); const Guitar& g = all[v.setup.guitar];
 
     put(BOLD + ink(Gold) + "  STRINGS" + PLAIN + ink(Dim) + "  simulated live       " + PLAIN + "volume " + meter(v.volume / 1.5, 12, Text)
         + "   sound " + meter(v.out > 1e-4 ? 1 + std::log10(v.out) / 2 : 0, 16, v.out > 0.9 ? Red : Green));
     put("");
-    std::string row;
-    for (size_t i = 0; i < all.size(); ++i) {
-        row += chosen(padded(all[i].name, 17), static_cast<int>(i) == v.setup.guitar, Gold);
-        if (i % 4 == 3 || i + 1 == all.size()) { put(" " + row); row.clear(); }
-    }
-    put("  " + ink(Dim) + g.about + PLAIN);
+    std::string row = "  guitar " + chosen(padded(g.name, 18) + (v.list ? "\u25B4" : "\u25BE"), true, Gold) + ink(Dim) + "  " + padded(std::to_string(v.setup.guitar + 1) + " of " + std::to_string(all.size()), 10);
+    put(row + (v.list ? "play to hear each one" : "Backspace opens the list") + PLAIN);
+    put("          " + ink(Dim) + g.about + PLAIN);
     put("");
     row = "  pickup ";
     if (g.acoustic) row += ink(Dim) + " none" + PLAIN;
@@ -1299,6 +1321,10 @@ static std::string screen(const View& v) {
         size_t wide = 0; for (const char* p = key; *p; ++p) wide += (*p & 0xC0) != 0x80;
         return "  " + BOLD + key + PLAIN + ink(Dim) + " " + padded(what, 16 - wide) + PLAIN;      // columns of 19
     };
+    if (v.list) {
+        put(help("\u2191\u2193", "another guitar") + help("Enter", "keep it") + help("Esc", "go back"));
+        return o + "\x1b[K\x1b[J";
+    }
     put(help("\u2190\u2192", "guitar") + help("-", "pickup") + help("=", "amp") + help("\u2191\u2193", "volume"));
     if (v.cpu > 0.9) o += ink(Red) + "  This computer cannot keep up; build with optimisation" + PLAIN;
     else o += help("Space", "strum again") + help("Tab", "palm damping") + help("Enter", "silence") + help("Esc", "quit");
@@ -1548,9 +1574,25 @@ static Score rumores() {
     return s;
 }
 
+// The list of guitars. Moving in it changes the guitar at once, so the keys can try each one; Esc goes back to the one before.
+struct List {
+    bool open = false; Setup before;
+    // True if the key was for the list.
+    bool key(int k, Setup& now) {
+        const int count = static_cast<int>(guitars().size());
+        const bool toggles = k == 8 || k == 127;                      // Backspace, as Windows and the others send it
+        if (!open) { if (toggles) { open = true; before = now; } return toggles; }
+        if (k == KDown || k == KUp) now = setup((now.guitar + (k == KDown ? 1 : count - 1)) % count, now.amp);
+        else if (k == 27) { now = before; open = false; }
+        else if (toggles || k == '\r' || k == '\n') open = false;
+        else return false;
+        return true;
+    }
+};
+
 static int runLive() {
     if (!Console::available()) { std::fprintf(stderr, "Live playing needs a terminal. To write WAV files: strings wav\n"); return 1; }
-    Setup now; Stage stage(liveRig(now)); Hand hand;
+    Setup now; Stage stage(liveRig(now)); Hand hand; List list;
     std::mutex mx; Score incoming; std::unique_ptr<Rig> next, old; bool fresh = false;   // mx protects these four
     std::atomic<double> volume{0.8}, cpu{0};
     std::atomic<bool> bend{false}, vibrato{false};
@@ -1588,7 +1630,8 @@ static int runLive() {
             if (k >= 'A' && k <= 'Z') k += 32;
             if (k > 0 && k < 128) pressed[k] = Clock::now();
             Score s; const bool soloing = Clock::now() < soloEnds, music = k == SOLO_KEY || k == TUNE_KEY; bool starts = false;
-            if (k == 27 || k == 3) g_quit = true;
+            if (list.key(k, now)) {}
+            else if (k == 27 || k == 3) g_quit = true;
             else if (k == KRight) now = setup((now.guitar + 1) % count, now.amp);
             else if (k == KLeft)  now = setup((now.guitar + count - 1) % count, now.amp);
             else if (k == '-')    now.position = (now.position + 1) % static_cast<int>(guitars()[now.guitar].positions.size());
@@ -1622,7 +1665,7 @@ static int runLive() {
         bend = con.held('9'); vibrato = con.held('0');
         if (Clock::now() - drawn > std::chrono::milliseconds(30)) {
             drawn = Clock::now();
-            View v; v.setup = now; v.damped = hand.damped; v.legato = hand.legato; v.bells = hand.bells; v.bend = bend; v.vibrato = vibrato; v.volume = volume; v.cpu = cpu; v.label = label;
+            View v; v.setup = now; v.list = list.open; v.damped = hand.damped; v.legato = hand.legato; v.bells = hand.bells; v.bend = bend; v.vibrato = vibrato; v.volume = volume; v.cpu = cpu; v.label = label;
             { std::lock_guard<std::mutex> l(mx); std::copy(strings, strings + 6, v.strings); out = std::max(out * 0.85, loudest); loudest = 0; }
             v.out = out; const bool playing = drawn < soloEnds; v.solo = playing && piece == SOLO; v.tune = playing && piece != SOLO;
             if (!playing && label == PIECES[piece]) label.clear();
@@ -2005,8 +2048,8 @@ static Result testTune(const char* name, const Score& all, int notes, int second
 // The screen must fit in 80 x 24 whatever is selected.
 static Result testScreen() {
     int widest = 0, tallest = 0;
-    for (Bells h : {Bells::Off, Bells::Natural, Bells::Artificial, Bells::Pinch}) for (int g = 0; g < static_cast<int>(guitars().size()); ++g) for (int p = 0; p < static_cast<int>(guitars()[g].positions.size()); ++p) for (int a = 0; a < 3; ++a) {
-        View v; v.bells = h; v.setup = {g, p, a}; v.damped = v.bend = v.solo = v.tune = true; v.volume = 1.5; v.out = 1; v.label = h != Bells::Off ? "G#, harmonic over fret 12" : "Am down";
+    for (bool list : {false, true}) for (Bells h : {Bells::Off, Bells::Natural, Bells::Artificial, Bells::Pinch}) for (int g = 0; g < static_cast<int>(guitars().size()); ++g) for (int p = 0; p < static_cast<int>(guitars()[g].positions.size()); ++p) for (int a = 0; a < 3; ++a) {
+        View v; v.list = list; v.bells = h; v.setup = {g, p, a}; v.damped = v.bend = v.solo = v.tune = true; v.volume = 1.5; v.out = 1; v.label = h != Bells::Off ? "G#, harmonic over fret 12" : "Am down";
         for (int i = 0; i < 6; ++i) v.strings[i] = {i * 4, 1, true, true};
         int x = 0, y = 1; const std::string s = screen(v);
         for (size_t i = 0; i < s.size(); ++i) {
@@ -2022,13 +2065,36 @@ static Result testScreen() {
     return {ok, std::string(ok ? "ok  " : "FAIL") + " screen: " + std::to_string(widest) + " x " + std::to_string(tallest)};
 }
 
+// The list must open, move both ways and around the ends, show the guitar it is on, keep it on Enter and go back on Esc. Closed, it must leave the keys alone.
+static Result testList() {
+    const int count = static_cast<int>(guitars().size()); List list; Setup now = setup(1, 2); const Setup start = now; bool ok = true;
+    for (int k : std::vector<int>{27, 13, 'a', KUp, KDown}) if (list.key(k, now)) ok = false;
+    ok = ok && list.key(8, now) && list.open && !list.key('a', now) && !list.key(' ', now);
+    for (int i = 0; i < count; ++i) {
+        View v; v.setup = now; v.list = true; const std::string s = screen(v);
+        if (now.guitar != (1 + i) % count || now.amp != 2 || s.find(paper(Gold) + " " + guitars()[now.guitar].name) == std::string::npos) ok = false;
+        list.key(KDown, now);
+    }
+    ok = ok && now.guitar == 1; list.key(KUp, now); list.key(KUp, now); ok = ok && now.guitar == count - 1;
+    ok = ok && list.key(27, now) && !list.open && now.guitar == start.guitar && now.position == start.position && now.amp == start.amp;
+    list.key(127, now); list.key(KDown, now); ok = ok && list.key('\r', now) && !list.open && now.guitar == 2;
+    for (int i = 0; i < count; ++i) {                                 // with less room than guitars it scrolls: the chosen one in sight, an arrow where there is more
+        const std::vector<std::string> few = guitarList(i, 5); int gold = 0;
+        for (const std::string& s : few) gold += s.find(paper(Gold) + " " + guitars()[i].name) != std::string::npos;
+        const bool above = few.front().find(guitars()[0].name) == std::string::npos, below = few.back().find(guitars()[count - 1].name) == std::string::npos;
+        if (few.size() != 5 || gold != 1 || above != (few.front().find("\u25B2") != std::string::npos) || below != (few.back().find("\u25BC") != std::string::npos)) ok = false;
+    }
+    for (const Guitar& g : guitars()) if (std::strlen(g.name) > 18 || guitarList(static_cast<int>(&g - &guitars()[0]), 1)[0].find(std::strrchr(g.about, ' ')) == std::string::npos) ok = false;     // the name and the end of the text must fit
+    return {ok, std::string(ok ? "ok  " : "FAIL") + " list: " + std::to_string(count) + " guitars, opens, moves, scrolls, keeps and goes back"};
+}
+
 static int selfTest() {
     std::vector<std::function<Result()>> jobs;
     for (int g = 0; g < static_cast<int>(guitars().size()); ++g) jobs.push_back([g] { return testTuning(g); });
     jobs.push_back(testSlide); jobs.push_back(testHarmonics); jobs.push_back(testOctaves); jobs.push_back(testPinch); jobs.push_back(testLegato);
     for (int g : {0, 7, 9, 10}) for (Bells b : {Bells::Natural, Bells::Artificial, Bells::Pinch}) jobs.push_back([g, b] { return testLive(setup(g, 0), false, nullptr, b); });
     for (double b : {0.0, BEND}) for (double v : {0.0, VIBRATO}) jobs.push_back([b, v] { return testFinger(b, v); });
-    jobs.push_back(testLiveBend); jobs.push_back(testPhase); jobs.push_back(testScreen); 
+    jobs.push_back(testLiveBend); jobs.push_back(testPhase); jobs.push_back(testScreen); jobs.push_back(testList);
     jobs.push_back([] { return testTune("Greensleeves", greensleeves(), 69, 44); }); jobs.push_back([] { return testTune("Carcassi", study(), 51, 88); });
     jobs.push_back([] { const Score all = rumores(); return testTune("Albeniz", all, 231, static_cast<int>(all.back().t) + 1); });
     for (const Setup& s : {Setup{0, 0, 0}, Setup{7, 0, 0}, Setup{1, 0, 2}}) jobs.push_back([s] { return testSolo(s); });
@@ -2057,7 +2123,7 @@ int main(int argc, char** argv) {
     if (argc < 2) return runLive();
     const std::string arg = argv[1];
     if (arg == "--test") return selfTest();
-    if (arg == "--version") { std::puts("strings 1.13.0"); return 0; }
+    if (arg == "--version") { std::puts("strings 1.14.0"); return 0; }
     if (arg == "--list") { int n = 0; for (const Guitar& g : guitars()) std::printf("%2d  %-18s %s\n", ++n, g.name, g.about); return 0; }
     if (arg.empty() || arg[0] == '-') {
         std::puts("strings            play live with the keyboard\n"

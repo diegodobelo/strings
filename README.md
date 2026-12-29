@@ -43,7 +43,8 @@ Without Visual Studio the program is `build/strings`. Keep optimisation on.
 | `,` | Plays a 36-second rock solo on the guitar you chose, using almost every technique here; again to stop, or play a note to take over |
 | `/` | Plays Greensleeves on the guitar you chose; again for a study by Matteo Carcassi, again for Rumores de la Caleta by Isaac Albéniz (4 minutes), and again to stop. Try them on Measured Nylon |
 | `Tab` | Palm damping on or off |
-| `←` `→` | Change guitar |
+| `Backspace` | Opens the list of guitars: `↑` and `↓` change the guitar at once, and the other keys go on playing, so you can try each one. `Enter` keeps it, `Esc` goes back to the one before |
+| `←` `→` | Next guitar, without the list |
 | `-` | Pickup switch |
 | `=` | Amplifier: clean, crunch, high gain |
 | `↑` `↓` | Volume |
@@ -52,6 +53,8 @@ Without Visual Studio the program is `build/strings`. Keep optimisation on.
 
 The screen shows the neck: a string glows while it rings, and the dots are your fingers
 (a triangle is a bend). The terminal must be at least 80 x 24.
+
+![The list of guitars, open](media/guitars.png)
 
 ## The guitars
 
@@ -68,6 +71,7 @@ The screen shows the neck: a string glows while it rings, and the dots are your 
 | Measured Acoustic | A real steel-string acoustic of unknown make, fitted to recordings |
 | Measured Nylon | A real nylon-string guitar of unknown make, played with the fingers, fitted to recordings |
 | Measured Horns | A real Gibson SG Standard from 2005, fitted to recordings |
+| Measured Flats | A real Ibanez Performer PF300, in the shape of a Les Paul, with flat-wound strings, fitted to recordings. Bridge pickup only |
 
 The others use typical dimensions and were not copied from a real instrument. For Measured Three,
 the strings, the pick, the pickups and the coils were worked out from the recorded notes of
@@ -77,7 +81,7 @@ strings, the pick and the resonances of the wood come from
 Measured Nylon from Meta Nylon Guitar, in the same place (CC0). Measured Horns was worked out from
 the direct signal of [EG-IPT](https://zenodo.org/records/15205644), by Marco Fiorini, Nicolas Brochec,
 Joakim Borg and Riccardo Pasini (CC BY 4.0). The bends, the vibrato, the slides, the
-hammer-ons, the pull-offs, the harmonics and the palm damping of every guitar come from the same recordings. The pinch harmonics were worked out from the direct signal of
+hammer-ons, the pull-offs, the harmonics and the palm damping of every guitar come from the same recordings. Measured Flats and the pinch harmonics were worked out from the direct signal of
 [Guitar-TECHS](https://zenodo.org/records/14963133), by Hegel Pedroza, Termeh Taheri, Wallace Abreu, Ryan Corey and Iran Roman (CC BY 4.0). They come close,
 but they are not identical. The program holds only the resulting numbers, none of the recordings.
 
@@ -126,6 +130,7 @@ To add one, copy an entry in `guitars()` in `strings.cpp` and change the numbers
 - Measured Nylon: the low thump of the body is too strong on the first frets of the 1st string, and the low F# and G are a little too loud.
 - Measured Three: the neck pickup is a little less open than the real one at the start of the note.
 - Measured Horns: on the real one the low E string is a little louder, and the D and G strings quieter.
+- Measured Flats: the lowest strings are the least faithful, and the neck pickup was not recorded.
 - Pinch harmonics are too quiet on the high strings of Measured Horns, whose pickup is dark.
 - No amplifier feedback.
 - Only tested on Windows.
