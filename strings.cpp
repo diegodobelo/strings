@@ -220,6 +220,12 @@ struct StringSpec {
     double dull = 0;                                                 // how fast that falls up the neck: 1 = by half in 12 frets
 };
 
+// How the palm resting on the bridge damps a string: it keeps the lows and takes the highs. Units as in StringSpec.
+// Fitted to the damped notes of a real Gibson SG in EG-IPT, like the speed of bends, vibrato and slides below.
+struct Palm { double t60, t60hi, mid, bright; };
+static const Palm PALM_LOSS = {1.8, 0.07, 280, 0.28};
+constexpr double PALM = 0.12;                                        // the value of mute that means the palm
+
 struct String {
     StringSpec spec{};
     Loop vert, horiz;             // it swings in two directions: one dies early, the other sustains
@@ -232,6 +238,10 @@ struct String {
     double up = 0, give = 0;                                         // what reaches the bridge up and down, and how far the bridge gives way to it
     double bendTo = 0, vibratoTo = 0;                                // where the finger is going, in semitones
     double push = 0, bent = 0, vibrato = 0, wave = 0;                // where it is now
+    double wait = 0;                                                 // the note is heard for this long before it bends
+    int at = 0, to = 0; double glide = 0, stepIn = 0, stepTime = 0, stepLoss = 0, resting = 0;   // a slide: from fret at to fret to, one by one
+
+    static constexpr double SLIDE_LOSS = 2.2;                          // dB
 
     void init(const StringSpec& s, uint32_t seed) {
         spec = s; rng.s = seed;
@@ -242,32 +252,54 @@ struct String {
     }
     // mute: 1 = open string, 0 = damped by the hand.
     void note(int fret, double mute) {
-        muted = mute;
+        muted = mute; at = to = fret;
         const double f = spec.freq * std::pow(2, fret / 12.0), B = spec.stiffness * std::pow(2, fret / 6.0);
-        const double t = 0.08 * std::pow(spec.t60 / 0.08, mute), hi = 0.035 * std::pow(spec.t60hi / 0.035, mute);
+        const bool palm = mute == PALM;
+        const double t = palm ? std::min(spec.t60, PALM_LOSS.t60) : 0.08 * std::pow(spec.t60 / 0.08, mute);
+        const double hi = palm ? std::min(spec.t60hi, PALM_LOSS.t60hi) : 0.035 * std::pow(spec.t60hi / 0.035, mute);
+        const double mid = palm ? std::max(spec.mid, PALM_LOSS.mid) : spec.mid;
         period = SR / f; settle.set(f / 3);
-        vert.tune(f * 1.0001, B, t, hi, spec.mid);
+        vert.tune(f * 1.0001, B, t, hi, mid);
         const double taken = std::min(sympathy, (1 - vert.gain) / 2);  // the bridge takes part of what the string loses, never more
         give = std::sqrt(taken); vert.gain /= 1 - taken;              // t60 already counts it
         const double more = linger > 0 ? std::pow(linger, mute) : 0;  // a damped string stops both ways
-        if (more > 0) horiz.tune(f * 0.9998, B, t * more, hi * more, spec.mid / more);
+        if (palm) horiz.tune(f * 0.9998, B, t, hi, mid);
+        else if (more > 0) horiz.tune(f * 0.9998, B, t * more, hi * more, spec.mid / more);
         else horiz.tune(f * 0.9998, B, t * 1.8, hi * 1.3, spec.mid);
     }
     // The finger pushes the string sideways. That tightens it, so vibrato only goes up too.
     void finger() {
-        if (bendTo == 0 && vibratoTo == 0 && bent == 0 && vibrato == 0) return;
-        push += (bendTo - push) * 32 / SR; bent += (push - bent) * 32 / SR;
+        if (resting > 0 && --resting <= 0) note(at, muted);
+        if (at != to && --stepIn <= 0) nextFret();
+        if (wait > 0) --wait;
+        if (bendTo == 0 && vibratoTo == 0 && bent == 0 && vibrato == 0 && glide == 0) return;
+        if (wait <= 0) push += (bendTo - push) * 57 / SR;  // a real bend takes 60 ms
+        bent += (push - bent) * 57 / SR; glide -= glide * 300 / SR;
         vibrato += (vibratoTo - vibrato) * 12 / SR;
-        wave += 5.5 / SR; wave -= std::floor(wave);
+        wave += 5.1 / SR; wave -= std::floor(wave);
         if (bendTo == 0 && vibratoTo == 0 && bent < 1e-4 && vibrato < 1e-4) push = bent = vibrato = wave = 0;
-        const double shrink = std::exp2(-(bent + vibrato * 0.5 * (1 - std::cos(2 * PI * wave))) / 12);
+        if (std::fabs(glide) < 1e-4) glide = 0;
+        const double shrink = std::exp2(-(bent + glide + vibrato * 0.5 * (1 - std::cos(2 * PI * wave))) / 12);
         vert.bend(shrink); horiz.bend(shrink);
+    }
+    // The finger slides along the ringing string. Every fret on the way sounds, and rubbing them costs some of the note.
+    void slide(int fret) {
+        if (fret == to) return;
+        to = fret; const int frets = std::abs(to - at);
+        stepTime = SR * std::max(0.0175, 0.06 / std::max(2, frets)); stepLoss = SLIDE_LOSS / std::max(1, frets); stepIn = 0;
+    }
+    void nextFret() {
+        const int goal = to, way = to > at ? 1 : -1;
+        note(at + way, muted); to = goal; glide -= way; stepIn = stepTime;
+        const double rub = std::pow(10, -stepLoss / 20 * period / stepTime);
+        vert.gain *= rub; horiz.gain *= rub;
+        if (at == to) resting = stepTime;                             // then the finger lies still again
     }
     // The pick holds the string and lets go at once. Letting go is a step in force.
     void pluck(double strength) {
         force += force > 50 ? -strength : strength;                  // pick the other way before it grows too big to be exact
-        scrape = strength; push = bent = vibrato = wave = 0;
-        const double bright = (2500 + 9000 * strength) * spec.bright * std::pow(period * spec.freq / SR, spec.dull); // harder is brighter
+        scrape = strength; push = bent = vibrato = wave = glide = resting = 0; wait = 0.045 * SR;
+        const double bright = (2500 + 9000 * strength) * spec.bright * (muted == PALM ? PALM_LOSS.bright : 1) * std::pow(period * spec.freq / SR, spec.dull); // harder is brighter
         tip1.set(bright); tip2.set(bright * 1.6);
     }
     // Returns the force on the bridge; pickup gets what the pickup hears. shake: what the moving bridge gives back.
@@ -292,7 +324,8 @@ struct String {
 // =============================================================================
 
 // bend and vibrato in semitones. Without a pluck: mute 0 stops the string, mute 1 only moves the finger.
-struct Event { double t; int string, fret; double strength, mute; bool pluck; double bend = 0, vibrato = 0; };
+// slide: the finger slides to this fret; with string -1, all strings played last slide by this many frets.
+struct Event { double t; int string, fret; double strength, mute; bool pluck; double bend = 0, vibrato = 0; bool slide = false; };
 using Score = std::vector<Event>;
 
 // Frets from the 6th (lowest) string to the 1st; -1 = not played.
@@ -471,6 +504,7 @@ public:
         size_t k = 0;
         for (; k < score.size() && score[k].t <= t; ++k) {
             const Event& e = score[k];
+            if (e.slide) { slide(e); continue; }
             if (e.pluck) { str[e.string].note(e.fret, 0); next[e.string] = {t + TOUCH, e}; rest[e.string] = PLAYED; }
             else if (e.mute == 1) move(e);
             else         { str[e.string].note(e.fret, 0.25); next[e.string].t = -1; rest[e.string] = t; }
@@ -494,6 +528,13 @@ public:
         return usePickup ? pickup : bridge;
     }
 private:
+    void slide(const Event& e) {
+        for (int i = 0; i < 6; ++i) if (e.string < 0 && latest[i] && (fret[i] + e.fret < 0 || fret[i] + e.fret > 22)) return;   // off the neck
+        for (int i = 0; i < 6; ++i) if (e.string == i || (e.string < 0 && latest[i])) {
+            fret[i] = e.string < 0 ? fret[i] + e.fret : e.fret;
+            if (next[i].t >= 0) next[i].e.fret = fret[i]; else str[i].slide(fret[i]);
+        }
+    }
     void move(const Event& e) {
         str[e.string].bendTo = bend[e.string] = e.bend; str[e.string].vibratoTo = vibrato[e.string] = e.vibrato;
     }
@@ -511,7 +552,7 @@ private:
     uint64_t n = 0;
 };
 
-constexpr double BEND = 2, VIBRATO = 0.45;                           // semitones
+constexpr double BEND = 2, VIBRATO = 0.66;                           // semitones
 constexpr char SOLO_KEY = ',';                                       // next to M
 
 // =============================================================================
@@ -977,13 +1018,16 @@ struct Hand {
     // The notes for a key; empty if the key plays nothing.
     Score play(int key, std::string& label) {
         Score s; int i;
-        const double mute = damped ? 0.12 : 1;
+        const double mute = damped ? PALM : 1;
         if ((key >= '1' && key <= '8') || key == ' ') {               // space strums the last chord again, down and up in turn
             down = key == ' ' ? !down : true;
             if (key != ' ') chord = key - '1';
             const NamedChord& c = CHORDS[chord];
             strike(s, c.frets, down ? 0.6 : 0.45, down, mute, 0.009);
             label = std::string(c.name) + (down ? " down" : " up");
+        } else if (key == '[' || key == ']') {                        // slides what was played last
+            s.push_back({0, -1, key == ']' ? 2 : -2, 0, 1, false, 0, 0, true});
+            label = key == ']' ? "slide up" : "slide down";
         } else if ((i = keyIn(ROW_POWER, key)) >= 0) {
             const int root = POWER[i];
             strike(s, {root, root + 2, root + 2, -1, -1, -1}, 0.8, true, mute, 0.004);
@@ -1137,7 +1181,7 @@ static std::string screen(const View& v) {
     put(row);
     row = "       ";
     for (int i = 0; ROW_POWER[i]; ++i) row += keyCap(v, static_cast<char>(ROW_POWER[i] - 32), noteName(POWER[i]) + "5", Orange);
-    put(row + keyCap(v, SOLO_KEY, "solo", Gold, v.solo));
+    put(row + keyCap(v, SOLO_KEY, "solo", Gold, v.solo) + keyCap(v, '[', "sl-", Purple) + keyCap(v, ']', "sl+", Purple));
 
     auto help = [](const char* key, const char* what) {
         size_t wide = 0; for (const char* p = key; *p; ++p) wide += (*p & 0xC0) != 0x80;
@@ -1183,7 +1227,7 @@ static Score solo() {
     const Frets low{0, 2, -1, -1, -1, -1};
     auto power = [](int root) { return Frets{root, root + 2, root + 2, -1, -1, -1}; };
     for (int bar : {24, 28}) {
-        for (double b : {0.0, 0.5, 1.0, 2.0, 2.5}) chord(bar + b, low, 0.75, 0.12);
+        for (double b : {0.0, 0.5, 1.0, 2.0, 2.5}) chord(bar + b, low, 0.75, PALM);
         chord(bar + 1.5, power(3), 0.8); chord(bar + 3, power(bar == 24 ? 5 : 7), 0.8);
     }
     // Up in groups of three.
@@ -1322,7 +1366,7 @@ static Score riff() {
         for (int i = 0; i < 8; ++i, t += q) {
             if (i == 3 || i == 6) strum(s, t, power(a[i == 6]), 0.8, true, 1, 0.004);
             else if (i != 4 && i != 7) {
-                strum(s, t, {0, 2, -1, -1, -1, -1}, 0.75, true, 0.12, 0.003);
+                strum(s, t, {0, 2, -1, -1, -1, -1}, 0.75, true, PALM, 0.003);
                 s.push_back({t, 2, 0, 0, 0, false});                  // the hand also silences the last chord
             }
         }
@@ -1505,6 +1549,24 @@ static Result testPhase() {
     return {ok, line};
 }
 
+// A note slides up two frets and back, as the live keys do it, and must land in tune both times. Off the neck, nothing moves.
+static Result testSlide() {
+    Player p(guitars()[1], 0); Hand hand; std::string label; Decimator down; std::vector<float> x;
+    Score all{{0, 1, 5, 0.6, 1, true}};
+    for (const auto& k : {std::pair<double, char>{1, ']'}, {2, '['}, {3, '['}, {3.1, '['}, {3.2, '['}}) for (Event e : hand.play(k.second, label)) { e.t = k.first; all.push_back(e); }
+    p.add(all);
+    for (int n = 0; n < RATE * 4; ++n) for (int i = 0; i < OVER; ++i) { down.push(p.step(true)); if (i == 0) x.push_back(static_cast<float>(down.read())); }
+    bool ok = true; std::string line;
+    const double want[4] = {5, 7, 5, 1};                             // the third step down would leave the neck
+    for (int i = 0; i < 4; ++i) {
+        const double f = guitars()[1].strings[1].freq * std::pow(2, want[i] / 12); const size_t from = static_cast<size_t>((i + 0.4) * RATE);
+        const double on = strengthAt(x, from, RATE / 2, f);
+        for (double off : {-2.0, -1.0, 1.0, 2.0}) if (strengthAt(x, from, RATE / 2, f * std::pow(2, off / 12)) > 0.3 * on) ok = false;
+        line += " " + std::to_string(static_cast<int>(want[i]));
+    }
+    return {ok, std::string(ok ? "ok  " : "FAIL") + " slide: frets" + line};
+}
+
 // The pickup switch and the amp must not stop a ringing chord, or click.
 static Result testSwitch(const Setup& from, const Setup& to) {
     Stage stage(liveRig(from)); Hand hand; std::string label; std::vector<float> out(BLOCK * 2), x;
@@ -1578,6 +1640,7 @@ static Result testScreen() {
 static int selfTest() {
     std::vector<std::function<Result()>> jobs;
     for (int g = 0; g < static_cast<int>(guitars().size()); ++g) jobs.push_back([g] { return testTuning(g); });
+    jobs.push_back(testSlide);
     for (double b : {0.0, BEND}) for (double v : {0.0, VIBRATO}) jobs.push_back([b, v] { return testFinger(b, v); });
     jobs.push_back(testLiveBend); jobs.push_back(testPhase); jobs.push_back(testScreen);
     for (const Setup& s : {Setup{0, 0, 0}, Setup{7, 0, 0}, Setup{1, 0, 2}}) jobs.push_back([s] { return testSolo(s); });
@@ -1606,7 +1669,7 @@ int main(int argc, char** argv) {
     if (argc < 2) return runLive();
     const std::string arg = argv[1];
     if (arg == "--test") return selfTest();
-    if (arg == "--version") { std::puts("strings 1.7.0"); return 0; }
+    if (arg == "--version") { std::puts("strings 1.8.0"); return 0; }
     if (arg == "--list") { int n = 0; for (const Guitar& g : guitars()) std::printf("%2d  %-18s %s\n", ++n, g.name, g.about); return 0; }
     if (arg.empty() || arg[0] == '-') {
         std::puts("strings            play live with the keyboard\n"

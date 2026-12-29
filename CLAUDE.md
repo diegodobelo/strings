@@ -13,7 +13,7 @@ no third-party libraries. Everything is in `strings.cpp`. It grew out of
 parameters from them, simulate the same notes and compare. Nobody on the project has an instrument
 to record, so the recordings must be public and their licence must allow this use.
 
-**State:** version 1.7.0 is published at https://github.com/diegodobelo/strings, with eleven guitars.
+**State:** version 1.8.0 is published at https://github.com/diegodobelo/strings, with eleven guitars.
 Four were fitted to recordings:
 
 | Guitar | Recordings | Average difference on unseen notes |
@@ -31,6 +31,9 @@ The user listened to Measured Horns and could not tell it from the real one.
 Since 1.7.0 the strings make each other ring, through the bridge, on every guitar (`sympathy`, 0.002). The user could not tell with from
 without on Measured Three, asked for it on all of them and liked the result. Strings at rest are damped with the palm, and open again on the
 next clean note 0.5 s after they were stopped.
+
+Since 1.8.0 bends, vibrato, slides (live keys `[` and `]`) and palm damping follow what was measured on the SG (EG-IPT, bridge pickup), on every
+guitar. The user tried it and said it worked. Suggested next: hammer-ons and pull-offs, already downloaded and measured (`sg/tech.py`).
 
 The guitars were measured in different ways, so do not compare them with each other.
 
@@ -82,6 +85,10 @@ Simulation runs at 192 kHz and comes out at 48 kHz.
   nothing shows on the two acoustics (tones added at -60 dB are found in about 6 of 10 cases). So only the Stratocaster can tell how much: 0.001 to 0.003.
   The others borrow 0.002: no recording confirms it there, but on unseen notes none of the four measured guitars got worse (`sy/cmpall.py`).
 - **Limit what the bridge takes to half of what each string loses** (`give`). A fixed amount cut short the high notes of guitars that ring for long.
+- **The palm keeps the lows and takes the highs** (`PALM_LOSS`, `sg/palmfit.py`): 6 dB in 0.1 s below 300 Hz, over 25 dB above 800 Hz. Before, everything
+  died alike, in 0.14 s. Fits within 2.2 dB on frets set aside. The player stops these notes after 0.21 s, so how they would go on is not known.
+- **What the hand does** (`sg/tech.py`, medians): a bend takes 60 ms and starts 50 ms or more after the pick; vibrato goes at 5.1 Hz, 66 cents up and never down;
+  a slide takes 25 ms for one fret, 55 for two, and costs about 3 dB; a hammer-on 15 ms and 2 dB, a pull-off 25 ms and 5 dB (these two are not simulated).
 - **Test the test.** Before trusting that something is not in the recordings, run the same method where the answer is known (`sh/control2.py`).
 - **Match loudness before comparing by ear** (`loud.py`, ITU-R BS.1770). The louder one always seems more open.
 - **Keep four significant digits in the resonances.** Rounding to four decimals removed the bass.
@@ -103,7 +110,7 @@ Simulation runs at 192 kHz and comes out at 48 kHz.
 ```sh
 cmake -S . -B build && cmake --build build --config Release
 build/Release/strings --test     # must end with "All checks passed."
-bash analysis/check.sh           # builds apart, runs the tests, compares the demos with version 1.7.0
+bash analysis/check.sh           # builds apart, runs the tests, compares the demos with version 1.8.0
 ```
 
 When only a new guitar was added, the demos of the others must stay byte-identical.
@@ -116,7 +123,7 @@ They need Python 3.9 or later and `analysis/requirements.txt`.
 
 | File | What it does |
 |---|---|
-| `check.sh`, `ref/` | All checks, and the demos of 1.7.0 as reference |
+| `check.sh`, `ref/` | All checks, and the demos of 1.8.0 as reference |
 | `chk/check.cpp` | Renders every string and fret of one guitar: `check <index> <strength> <file>` |
 | `an/analyse.py` | Shared tools: onset, harmonics, envelopes, fades |
 | `an/guit.py`, `an/steel1.py` | Load Meta's notes; measure one string into `gt/` |
@@ -132,6 +139,7 @@ They need Python 3.9 or later and `analysis/requirements.txt`.
 | `still_in.py` | Writes it into `strings.cpp`: `still_in.py v4 -6.88 -7.28 -7.17 -4.99 -5.23` |
 | `sg/` | The Gibson SG, run from there: `remote.py`, `index.py`, `fetch.py` (only the 414 plain direct notes, 0.84 GB of 24), `sgload.py`, `survey.py`, `fades.py`, `tone.py` (is there a place?), `where.py`, `final.py 7 .014` (the fit, in `gt/final.014.pkl`), `build.sh`, `cmpsg.py new hum`, `listen_sg.py 19 new 2.8`; `raw/ampli.cpp` plays a recording through the program's amplifier |
 | `sy/` | Strings that make the others ring, run from there: `symp.py <recordings>` (are they there?), `raw/sym.cpp`, `raw/play.cpp`, `raw/each.cpp` (every guitar without and with), `raw/fit.cpp`, `cmpall.py`, `listen_sy.py`, `listen_all.py` |
+| `sg/` techniques | `fetch_tec.py` (1855 files, 0.47 GB, in `raw_tec/`), `track.py` (pitch every 5 ms, `gt/tracks.pkl`), `tech.py`, `muted.py`, `palmfit.py`, `moves.py` (ours through the same tracker), `listen_tec.py`; the renders are in `sy/raw/`: `tec`, `palm`, `moves`, `items_new`, `items_old` |
 | `sg_in.py` | Writes it into `strings.cpp`: `sg_in.py final.014 -0.75 -2.54 9.00` |
 | `levels.cpp`, `shot.py` | Draw the screen into a picture, for `media/screenshot.png` |
 | `steel/`, `nylon/`, `audio/` | The downloaded recordings |
@@ -145,7 +153,7 @@ In the suggested order. The user has not chosen yet.
 
 1. **The still hand and the two-stage fade on the other electrics.** Done on Measured Three. The others have no recordings to fit to,
    and it changes how they sound, so the user must hear it first.
-2. **More of the SG:** EG-IPT also has bends, slides, vibrato, palm mutes and harmonics, and the same notes through a real amplifier.
+2. **More of the SG:** hammer-ons and pull-offs first; EG-IPT also has harmonics, trills and tremolo, and the same notes through a real amplifier.
 3. **Martin HD-28**, from the [Discord SFZ GM Bank](https://github.com/sfzinstruments/Discord-SFZ-GM-Bank).
    The only acoustic found with a known model, but it has just 15 notes. Confirm the licence (CC0?) in its files.
 
@@ -159,7 +167,7 @@ No suitable recordings of a Telecaster, a Les Paul or an Ibanez were found.
 - Measured Horns: on the real one the low E is about 3 dB louder than here and the D and G strings quieter; there is no level per string yet.
 - Measured Three: the neck pickup is still about 3 dB short above 600 Hz at the attack.
 - A string still fading from an earlier note is not damped by the palm.
-- No slides or amplifier feedback.
+- No hammer-ons, pull-offs or amplifier feedback.
 - Linux and macOS were never tested.
 
 ## Publishing a version

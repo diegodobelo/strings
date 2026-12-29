@@ -37,6 +37,7 @@ Without Visual Studio the program is `build/strings`. Keep optimisation on.
 | `Z` to `M` | Power chords |
 | `9` (hold) | Bends the last note up two semitones, like pushing the string |
 | `0` (hold) | Vibrato on the last note |
+| `[` `]` | Slides the last note or chord two frets down or up |
 | `,` | Plays a 38-second solo on the guitar you chose; again to stop, or play a note to take over |
 | `Tab` | Palm damping on or off |
 | `←` `→` | Change guitar |
@@ -72,7 +73,8 @@ strings, the pick and the resonances of the wood come from
 [Meta Steel Guitar](https://github.com/facebookincubator/Meta-open-sound) (CC0), and for
 Measured Nylon from Meta Nylon Guitar, in the same place (CC0). Measured Horns was worked out from
 the direct signal of [EG-IPT](https://zenodo.org/records/15205644), by Marco Fiorini, Nicolas Brochec,
-Joakim Borg and Riccardo Pasini (CC BY 4.0). They come close,
+Joakim Borg and Riccardo Pasini (CC BY 4.0). The bends, the vibrato, the slides and the palm
+damping of every guitar come from the same recordings. They come close,
 but they are not identical. The program holds only the resulting numbers, none of the recordings.
 
 The brand names belong to their owners, who have nothing to do with this project.
@@ -83,7 +85,9 @@ To add one, copy an entry in `guitars()` in `strings.cpp` and change the numbers
 
 - **String:** a delay as long as one round trip between the bridge and the fret. On every
   trip, filters take away a little energy (more from the highs) and add the stiffness of steel.
-- **Bend and vibrato:** the round trip gets shorter while the string rings.
+- **Bend and vibrato:** the round trip gets shorter while the string rings. Their speed and depth are those of a real Gibson SG.
+- **Slide:** the finger goes fret by fret along the ringing string and rubs a little of the note away.
+- **Palm damping:** the palm takes the highs and leaves the lows, as measured on damped notes of the same SG.
 - **The other strings:** each string moves the bridge a little, and the bridge makes the others ring. It takes from one what it gives to the rest.
   How much comes from recordings of one real Stratocaster; the other guitars borrow that number.
 - **Pick:** a step in force, let go at one point of the string. On Measured Three and Measured Horns, that point depends on the pickup in use, as in the recordings.
@@ -109,7 +113,7 @@ To add one, copy an entry in `guitars()` in `strings.cpp` and change the numbers
 - Measured Nylon: the low thump of the body is too strong on the first frets of the 1st string.
 - Measured Three: the neck pickup is a little less open than the real one at the start of the note.
 - Measured Horns: on the real one the low E string is a little louder, and the D and G strings quieter.
-- No slides or amplifier feedback.
+- No hammer-ons, pull-offs or amplifier feedback.
 - Only tested on Windows.
 
 ## Licence
