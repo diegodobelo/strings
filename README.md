@@ -38,7 +38,9 @@ Without Visual Studio the program is `build/strings`. Keep optimisation on.
 | `9` (hold) | Bends the last note up two semitones, like pushing the string |
 | `0` (hold) | Vibrato on the last note |
 | `[` `]` | Slides the last note or chord two frets down or up |
-| `,` | Plays a 38-second solo on the guitar you chose; again to stop, or play a note to take over |
+| `;` | Legato on or off: notes on a string that is ringing are hammered on or pulled off instead of picked |
+| `.` | Natural harmonics on or off: `Q` to `Y` over fret 7, `A` to `H` over fret 12 and `Z` to `N` over fret 5, one key for each string; `1` to `8` and `Space` play all six strings over fret 12 |
+| `,` | Plays a 36-second rock solo on the guitar you chose, using every technique here; again to stop, or play a note to take over |
 | `Tab` | Palm damping on or off |
 | `←` `→` | Change guitar |
 | `-` | Pickup switch |
@@ -73,8 +75,8 @@ strings, the pick and the resonances of the wood come from
 [Meta Steel Guitar](https://github.com/facebookincubator/Meta-open-sound) (CC0), and for
 Measured Nylon from Meta Nylon Guitar, in the same place (CC0). Measured Horns was worked out from
 the direct signal of [EG-IPT](https://zenodo.org/records/15205644), by Marco Fiorini, Nicolas Brochec,
-Joakim Borg and Riccardo Pasini (CC BY 4.0). The bends, the vibrato, the slides and the palm
-damping of every guitar come from the same recordings. They come close,
+Joakim Borg and Riccardo Pasini (CC BY 4.0). The bends, the vibrato, the slides, the
+hammer-ons, the pull-offs, the harmonics and the palm damping of every guitar come from the same recordings. They come close,
 but they are not identical. The program holds only the resulting numbers, none of the recordings.
 
 The brand names belong to their owners, who have nothing to do with this project.
@@ -87,6 +89,8 @@ To add one, copy an entry in `guitars()` in `strings.cpp` and change the numbers
   trip, filters take away a little energy (more from the highs) and add the stiffness of steel.
 - **Bend and vibrato:** the round trip gets shorter while the string rings. Their speed and depth are those of a real Gibson SG.
 - **Slide:** the finger goes fret by fret along the ringing string and rubs a little of the note away.
+- **Hammer-on and pull-off:** the ringing string changes length at once, and the finger adds a small pluck of its own.
+- **Harmonics:** a finger touches the string half way, a third or a quarter along. Only the vibrations that stand still under it go on.
 - **Palm damping:** the palm takes the highs and leaves the lows, as measured on damped notes of the same SG.
 - **The other strings:** each string moves the bridge a little, and the bridge makes the others ring. It takes from one what it gives to the rest.
   How much comes from recordings of one real Stratocaster; the other guitars borrow that number.
@@ -113,7 +117,7 @@ To add one, copy an entry in `guitars()` in `strings.cpp` and change the numbers
 - Measured Nylon: the low thump of the body is too strong on the first frets of the 1st string.
 - Measured Three: the neck pickup is a little less open than the real one at the start of the note.
 - Measured Horns: on the real one the low E string is a little louder, and the D and G strings quieter.
-- No hammer-ons, pull-offs or amplifier feedback.
+- No artificial harmonics or amplifier feedback.
 - Only tested on Windows.
 
 ## Licence
