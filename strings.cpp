@@ -57,6 +57,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <sstream>
 #include <string>
 #include <thread>
 #include <vector>
@@ -1428,6 +1429,79 @@ static Score study() {
     return s;
 }
 
+// Isaac Albeniz (1860-1909), Rumores de la Caleta, malaguena, opus 71 number 6, written for the piano. The notes come from the Mutopia Project,
+// public domain, typeset by David Surtees from the edition of Union Musical Espanola. This arrangement for guitar was made here: the sung bars
+// and the call that opens the middle part are an octave lower, and what does not fit under the tune or in the hand was left out.
+// One text for each different bar. First the time in 1/24 of a beat (base 36), then for each note a mark, the string (0 = lowest) and the fret.
+// Marks: ! tune, ~ tune with a turn, . leading voice of the dance, - under. The two slow bars count in 1/6 of a beat.
+static const char* const CALETA[] = {
+    "0.10 4.0c 7.1c a.1g e.50 h.3e l.4e o.5h", "0.05 c.22.42 g.50 k.55 o.32", "0.23 6.33-43 c.30 i.33-43-50 o.22 u.33-43",
+    "0.10 c.22.42 g.50 k.55 o.32", "0.20 4.22 8.23 c.25-33-43 g.32 k.33 o.35-43-50 s.33 w.32", "0.20 4.22 8.23 c.25-33-43 g.32 k.33 o.41 s.33 w.32",
+    "0.20 6.23 c.25-33-43 o.33-43-50", "0.20 6.22 c.23-33-43-50 i.30 o.32-43-50 u.33", "0.30 6.32 c.23-43-50 i.30 o.22-43-50 u.23",
+    "0.20 6.22 c.13-43-50 i.20 o.11-43-50 u.13", "0.23 c.33-43-50 o.30 u.22", "0-10 c-22!50 g-32 k-42 o-45!53", "0-10 c-33-43!51 o-22 u!53 x!51",
+    "0-10!50 c-22 g-32 k-42 o!43 u!50", "0-10!51 c-33-43 o-22!53", "0-10!51 4!53 8!51 c-22!50 g-32 k-42 o", "0-10!43 4!50 8!43 c-15-23!35 o!33",
+    "0.20 6.23 c.25-33-43-50 o.33-43-50", "0-10!53 c-33!51 o-22 u!53 x!51", "0-10 6!42 c-22!43 i!50 o-33!53 u!51",
+    "0-10!50 4!51 8!50 c-22!43 g-32 k o", "0-10!42 6!43 c-22!50 i!51 o-33!55 u!53", "0-10!41 4!43 8!41 c-20!33 i!23 o!13 u!11",
+    "0.10 6.22 c.42.55 i.55", "0.10.22.32.42.55", "0!55 o!53", "0~55 o!53", "0~55 f!53 i!55 l!53 o!51 r!43 u!33 x!30",
+    "0-01!51 6-32-41 c-13 i-32-41 o-32 u-32-41", "0-01 6-32-41 c-13 i-32-41 o-32 u-32-41", "0-18!58 6-3a-4a c-08!5a i!5c o-1c!5d u-3a-4a",
+    "0-0d 6-3a-4a c-2a f-4a!5b i!5d l!5b o-3a!5a r!5b u!5d x!5b", "0-28!5a 6-3a-4b c-18 i-3a-4b o-2c u-3a-4b",
+    "0-28 6-3a-4b c-18 i-3a-4b o-2c u-3a-4b", "0-28!4b 6-2c-3a c-18!58 i!5a o-2c-3a-4b!5d", "0-08 6-39-4b c-30 f-4b!5c i!5d l!5c o-2a!5a u!4d",
+    "0-0d!5d 6-3a-4a c-08 f!5a i!5c l!5a o-27!58", "0-18!58 6-3a-4a c-08!5d i-3a-4a o-1c u-3a-4a",
+    "0-18 6-3a-4a c-08 i-3a-4a!5c l!5d o-1c!5c r!5a u!58 x!5a", "0-08!5c 6-39-4b c-30 i-39-4b o-2a!5a s!5c w!5a",
+    "0-08!58 6-39-4b c-30 i-39-4b o-2a u-39-4b", "0-08!4b 6-50 c-30!58 i!5a o-2a!5c u-39-4b", "0-08 6-39-4b c-30 i-39-4b!5a l!5c o-2a!5a u!58",
+    "0-18!5a 6-3a-4a c-08 i-3a-4a!58 l!5a o-27!58 u!4a", "0-28!56 6-37-46 c-18!58 i!5a o-2c!5d u-3a-4b", "0-30 6-2e-3f c-30!5c o-0c-1d-2c!3c",
+    "i!5d l!5c o!4f r!5c u!5d x!5f", "0~5d 6!5c 9!4f c!5c f!5d i!5f l!5d o!5c r!5d u!4f x!5c",
+    "0~4d 6!56 9!4a c!56 f!58 i!56 l!46 o!37 r!2a u!28 x!18"};
+static const int CALETA_BARS[97] = {
+    0, 1, 2, 3, 2, 3, 4, 3, 2, 3, 5, 5, 5, 3, 6, 3, 6, 3, 7, 8, 9, 3, 10, 3, 10, 11, 12, 13, 14, 15, 16, 3, 17, 3, 5, 3, 7, 8, 9, 3, 5, 5, 5, 11, 18,
+    13, 14, 15, 16, 3, 19, 20, 16, 3, 21, 20, 22, 3, 2, 3, 2, 3, 4, 3, 2, 3, 5, 5, 5, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 28, 37,
+    38, 39, 40, 41, 42, 43, 28, 44, 45, 46, 47, 48};
+static Score rumores() {
+    std::vector<int> bars; for (int b = 1; b <= 97; ++b) bars.push_back(b);
+    for (int b = 2; b <= 71; ++b) bars.push_back(b);                 // the dance comes back whole
+    auto digit = [](char c) { return c <= '9' ? c - '0' : c - 'a' + 10; };
+    Score s; double t = 0.1; int sung = -1; bool sounds[6] = {};
+    for (size_t n = 0; n < bars.size(); ++n) {
+        const int b = bars[n]; const bool chord = b == 70 || b == 71, last = n + 1 == bars.size();
+        const bool song = (b >= 26 && b <= 31) || (b >= 44 && b <= 57), middle = b >= 72, free = b >= 95 || (b >= 72 && b <= 74);
+        double bar = chord ? 4.4 : b == 1 ? 1.8 : b >= 95 ? 2.5 : free ? 2.0 : middle ? 1.6 : song ? 1.42 : 1.1;     // seconds; bar 1 counts 36 of its 72 parts here
+        for (int slow : {78, 80, 82, 86, 88, 93}) if (b == slow) bar *= 1.13;
+        if (b == 31 || b == 49 || b == 57 || b == 69) bar *= 1.12;
+        if (b == 94) bar *= 1.6;
+        if (b == 97) bar *= 1.25;
+        const double part = bar / (chord ? 24 : 36);
+        const double level = b == 1 ? 1.25 : b <= 10 || (b >= 58 && b <= 66) ? 0.95 : b >= 19 && b <= 21 ? 1.2 : b >= 37 && b <= 39 ? 1.2 : b == 12 || b == 42 || b == 68 ? 0.9
+            : b == 13 || b == 43 || b == 69 ? 0.8 : b >= 72 && b <= 74 ? 1.4 : b >= 95 ? 1.3 : b >= 85 && b <= 91 ? 1.1 : 1;
+        std::istringstream in(CALETA[CALETA_BARS[b - 1]]); std::string word; bool first = true;
+        while (in >> word) {
+            const int at = digit(word[0]); const double when = t + at * part; int k = 0;
+            if (first && word[1] == '.') sung = -1;                  // the dance has no tune to hold
+            if (first) for (int i = 0; i < 6; ++i) {                 // a new bar: the hand lets go of the old one, but not of the tune
+                if (!sounds[i] || i == sung || b == 71) continue;
+                bool again = false; for (size_t j = 1; j < word.size(); j += 3) again = again || word[j + 1] - '0' == i;
+                if (!again) s.push_back({when, i, 0, 0, 0, false});
+                sounds[i] = false;
+            }
+            first = false;
+            for (size_t j = 1; j + 2 < word.size(); j += 3) {
+                const char mark = word[j]; const int str = word[j + 1] - '0', fret = digit(word[j + 2]); const bool tune = mark == '!' || mark == '~';
+                const double late = when + k++ * (b == 71 ? 0.09 : 0.008), hard = tune ? 0.62 : mark == '.' ? 0.44 : at == 0 ? 0.38 : 0.26;
+                if (tune && sung >= 0 && sung != str && sounds[sung]) { s.push_back({late + 0.03, sung, 0, 0, 0, false}); sounds[sung] = false; }
+                s.push_back({late, str, fret, std::min(0.9, hard * level), 1, true}); sounds[str] = true;
+                if (mark == '~') {                                   // the turn: up to the next note of the scale and back
+                    const int up = b < 95 ? fret + 1 : fret + 2;
+                    s.push_back({late + 0.09, str, up, 0.6, 1, true, 0, 0, Way::Legato}); s.push_back({late + 0.18, str, fret, 0.6, 1, true, 0, 0, Way::Legato});
+                }
+                if (tune) sung = str;
+            }
+        }
+        t += b == 1 ? bar * 1.6 : last ? 0 : bar;
+    }
+    stop(s, t + 5);
+    std::stable_sort(s.begin(), s.end(), [](const Event& a, const Event& b) { return a.t < b.t; });
+    return s;
+}
+
 static int runLive() {
     if (!Console::available()) { std::fprintf(stderr, "Live playing needs a terminal. To write WAV files: strings wav\n"); return 1; }
     Setup now; Stage stage(liveRig(now)); Hand hand;
@@ -1459,8 +1533,8 @@ static int runLive() {
     using Clock = std::chrono::steady_clock;
     Console con; std::string label, shown;
     Clock::time_point pressed[128]{}, drawn{}, soloEnds{}; double out = 0;
-    enum { SOLO, GREEN, STUDY_3 }; int piece = SOLO;                 // the music that plays by itself
-    static const char* const PIECES[3] = {"Solo", "Greensleeves (/ again: Carcassi)", "Carcassi, study op. 60 no. 3"};
+    enum { SOLO, GREEN, STUDY_3, CALETA_6 }; int piece = SOLO;                 // the music that plays by itself
+    static const char* const PIECES[4] = {"Solo", "Greensleeves (/ again: Carcassi)", "Carcassi, op. 60 no. 3 (/ again: Albeniz)", "Albeniz, Rumores de la Caleta"};
     Size size;
     while (!g_quit) {
         const Setup before = now; const int count = static_cast<int>(guitars().size());
@@ -1481,10 +1555,10 @@ static int runLive() {
             else if (k == '\r' || k == '\n') { stop(s, 0); label.clear(); }
             else if (music) {                                         // again: stop
                 stop(s, 0); label.clear();
-                const bool second = soloing && k == TUNE_KEY && piece == GREEN;       // the tune key goes on to the next piece
+                const bool second = soloing && k == TUNE_KEY && (piece == GREEN || piece == STUDY_3);       // the tune key goes on to the next piece
                 if (!soloing || second || (k == SOLO_KEY) != (piece == SOLO)) {
-                    piece = k == SOLO_KEY ? SOLO : second ? STUDY_3 : GREEN; starts = true;
-                    const Score all = piece == SOLO ? solo() : piece == GREEN ? greensleeves() : study(); s.insert(s.end(), all.begin(), all.end());
+                    piece = k == SOLO_KEY ? SOLO : second ? piece + 1 : GREEN; starts = true;
+                    const Score all = piece == SOLO ? solo() : piece == GREEN ? greensleeves() : piece == STUDY_3 ? study() : rumores(); s.insert(s.end(), all.begin(), all.end());
                     label = PIECES[piece];
                 }
             }
@@ -1614,6 +1688,7 @@ static int demo(const std::string& dir) {
     add("7_solo_distorted", setup(1, 2), solo(), 40);
     add("8_greensleeves_nylon", setup(9, 0), greensleeves(), 44);
     add("9_carcassi_nylon", setup(9, 0), study(), 88);
+    add("10_rumores_nylon", setup(9, 0), rumores(), static_cast<int>(rumores().back().t) + 1);
     inParallel(static_cast<int>(tracks.size()), [&](int i) {
         Track& t = tracks[i];
         Rig rig(t.setup); rig.add(t.score);
@@ -1837,6 +1912,9 @@ static Result testTune(const char* name, const Score& all, int notes, int second
     const Guitar& g = guitars()[9]; const std::vector<float> x = record(g, 0, all, RATE * seconds); int count = 0, wrong = 0;
     for (const Event& e : all) {
         if (!e.pluck || e.strength < 0.5 || e.way != Way::Plain) continue;
+        bool quick = false;                                          // too short to tell two neighbours apart
+        for (const Event& o : all) if (o.pluck && o.t > e.t && o.t < e.t + 0.18 && (o.string == e.string || o.strength >= 0.5)) quick = true;
+        if (quick) continue;
         const size_t from = static_cast<size_t>((e.t + 0.03) * RATE); const double f = g.strings[e.string].freq * std::pow(2, e.fret / 12.0);
         const double own = strengthAt(x, from, RATE * 3 / 20, f); ++count;
         for (double off : {-2.0, -1.0, 1.0, 2.0}) if (strengthAt(x, from, RATE * 3 / 20, f * std::pow(2, off / 12)) > own) { ++wrong; break; }
@@ -1873,6 +1951,7 @@ static int selfTest() {
     for (double b : {0.0, BEND}) for (double v : {0.0, VIBRATO}) jobs.push_back([b, v] { return testFinger(b, v); });
     jobs.push_back(testLiveBend); jobs.push_back(testPhase); jobs.push_back(testScreen); 
     jobs.push_back([] { return testTune("Greensleeves", greensleeves(), 69, 44); }); jobs.push_back([] { return testTune("Carcassi", study(), 51, 88); });
+    jobs.push_back([] { const Score all = rumores(); return testTune("Albeniz", all, 231, static_cast<int>(all.back().t) + 1); });
     for (const Setup& s : {Setup{0, 0, 0}, Setup{7, 0, 0}, Setup{1, 0, 2}}) jobs.push_back([s] { return testSolo(s); });
     for (int g : {2, 6}) for (int a = 0; a < 3; ++a) {
         const int count = static_cast<int>(guitars()[g].positions.size());
@@ -1899,7 +1978,7 @@ int main(int argc, char** argv) {
     if (argc < 2) return runLive();
     const std::string arg = argv[1];
     if (arg == "--test") return selfTest();
-    if (arg == "--version") { std::puts("strings 1.10.0"); return 0; }
+    if (arg == "--version") { std::puts("strings 1.11.0"); return 0; }
     if (arg == "--list") { int n = 0; for (const Guitar& g : guitars()) std::printf("%2d  %-18s %s\n", ++n, g.name, g.about); return 0; }
     if (arg.empty() || arg[0] == '-') {
         std::puts("strings            play live with the keyboard\n"

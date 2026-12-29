@@ -41,7 +41,7 @@ Without Visual Studio the program is `build/strings`. Keep optimisation on.
 | `;` | Legato on or off: notes on a string that is ringing are hammered on or pulled off instead of picked |
 | `.` | Natural harmonics on or off: `Q` to `Y` over fret 7, `A` to `H` over fret 12 and `Z` to `N` over fret 5, one key for each string; `1` to `8` and `Space` play all six strings over fret 12 |
 | `,` | Plays a 36-second rock solo on the guitar you chose, using every technique here; again to stop, or play a note to take over |
-| `/` | Plays Greensleeves on the guitar you chose; again for a study by Matteo Carcassi, and again to stop. Try them on Measured Nylon |
+| `/` | Plays Greensleeves on the guitar you chose; again for a study by Matteo Carcassi, again for Rumores de la Caleta by Isaac Albéniz (4 minutes), and again to stop. Try them on Measured Nylon |
 | `Tab` | Palm damping on or off |
 | `←` `→` | Change guitar |
 | `-` | Pickup switch |
@@ -82,6 +82,8 @@ but they are not identical. The program holds only the resulting numbers, none o
 
 Greensleeves is an old English tune, arranged here. The study in A major, opus 60 number 3, by Matteo Carcassi (1792-1853) follows the
 [Mutopia Project](https://www.mutopiaproject.org/ftp/CarcassiM/O60/carcassi-op60-03/) score, typeset by Jeff Covey and placed in the public domain.
+Rumores de la Caleta, opus 71 number 6, by Isaac Albéniz (1860-1909), was written for the piano and is arranged for guitar here, from the
+[Mutopia Project](https://www.mutopiaproject.org/ftp/AlbenizIMF/O71/Rumores_de_la-caleta/) score, typeset by David Surtees and placed in the public domain.
 
 The brand names belong to their owners, who have nothing to do with this project.
 
@@ -112,7 +114,7 @@ To add one, copy an entry in `guitars()` in `strings.cpp` and change the numbers
 | Distortion and speaker | `AMPS`, `Amp` |
 | How much the other strings ring | `sympathy` |
 | Live keys, chords and notes | `CHORDS`, `LOW`, `HIGH`, `POWER` |
-| The solo, Greensleeves and Carcassi | `solo()`, `greensleeves()`, `study()` |
+| The solo, Greensleeves, Carcassi and Albéniz | `solo()`, `greensleeves()`, `study()`, `rumores()` |
 | Demo music | `song()`, `riff()` |
 
 ## Not there yet
