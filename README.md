@@ -39,8 +39,8 @@ Without Visual Studio the program is `build/strings`. Keep optimisation on.
 | `0` (hold) | Vibrato on the last note |
 | `[` `]` | Slides the last note or chord two frets down or up |
 | `;` | Legato on or off: notes on a string that is ringing are hammered on or pulled off instead of picked |
-| `.` | Natural harmonics on or off: `Q` to `Y` over fret 7, `A` to `H` over fret 12 and `Z` to `N` over fret 5, one key for each string; `1` to `8` and `Space` play all six strings over fret 12 |
-| `,` | Plays a 36-second rock solo on the guitar you chose, using every technique here; again to stop, or play a note to take over |
+| `.` | Harmonics: natural, then artificial, then pinch, then off. Natural: `Q` to `Y` over fret 7, `A` to `H` over fret 12 and `Z` to `N` over fret 5, one key for each string; `1` to `8` and `Space` play all six strings over fret 12. Artificial: the single notes sound an octave higher, and chords stay as they are. Pinch: the single notes squeal, best on Metal Machine with high gain and `0` held for vibrato |
+| `,` | Plays a 36-second rock solo on the guitar you chose, using almost every technique here; again to stop, or play a note to take over |
 | `/` | Plays Greensleeves on the guitar you chose; again for a study by Matteo Carcassi, again for Rumores de la Caleta by Isaac Albéniz (4 minutes), and again to stop. Try them on Measured Nylon |
 | `Tab` | Palm damping on or off |
 | `←` `→` | Change guitar |
@@ -77,7 +77,8 @@ strings, the pick and the resonances of the wood come from
 Measured Nylon from Meta Nylon Guitar, in the same place (CC0). Measured Horns was worked out from
 the direct signal of [EG-IPT](https://zenodo.org/records/15205644), by Marco Fiorini, Nicolas Brochec,
 Joakim Borg and Riccardo Pasini (CC BY 4.0). The bends, the vibrato, the slides, the
-hammer-ons, the pull-offs, the harmonics and the palm damping of every guitar come from the same recordings. They come close,
+hammer-ons, the pull-offs, the harmonics and the palm damping of every guitar come from the same recordings. The pinch harmonics were worked out from the direct signal of
+[Guitar-TECHS](https://zenodo.org/records/14963133), by Hegel Pedroza, Termeh Taheri, Wallace Abreu, Ryan Corey and Iran Roman (CC BY 4.0). They come close,
 but they are not identical. The program holds only the resulting numbers, none of the recordings.
 
 Greensleeves is an old English tune, arranged here. The study in A major, opus 60 number 3, by Matteo Carcassi (1792-1853) follows the
@@ -97,6 +98,8 @@ To add one, copy an entry in `guitars()` in `strings.cpp` and change the numbers
 - **Slide:** the finger goes fret by fret along the ringing string and rubs a little of the note away.
 - **Hammer-on and pull-off:** the ringing string changes length at once, and the finger adds a small pluck of its own.
 - **Harmonics:** a finger touches the string half way, a third or a quarter along. Only the vibrations that stand still under it go on.
+  In an artificial harmonic the string is also held at a fret, and the finger touches it half way from there to the bridge.
+  In a pinch harmonic the thumb brushes the string right after the pick, about 8 cm from the bridge, so each fret squeals at a different harmonic.
 - **Palm damping:** the palm takes the highs and leaves the lows, as measured on damped notes of the same SG.
 - **The other strings:** each string moves the bridge a little, and the bridge makes the others ring. It takes from one what it gives to the rest.
   How much comes from recordings of one real Stratocaster; the other guitars borrow that number.
@@ -123,7 +126,8 @@ To add one, copy an entry in `guitars()` in `strings.cpp` and change the numbers
 - Measured Nylon: the low thump of the body is too strong on the first frets of the 1st string, and the low F# and G are a little too loud.
 - Measured Three: the neck pickup is a little less open than the real one at the start of the note.
 - Measured Horns: on the real one the low E string is a little louder, and the D and G strings quieter.
-- No artificial harmonics or amplifier feedback.
+- Pinch harmonics are too quiet on the high strings of Measured Horns, whose pickup is dark.
+- No amplifier feedback.
 - Only tested on Windows.
 
 ## Licence

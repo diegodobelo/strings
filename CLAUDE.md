@@ -13,7 +13,7 @@ no third-party libraries. Everything is in `strings.cpp`. It grew out of
 parameters from them, simulate the same notes and compare. Nobody on the project has an instrument
 to record, so the recordings must be public and their licence must allow this use.
 
-**State:** version 1.12.0 is published at https://github.com/diegodobelo/strings, with eleven guitars.
+**State:** version 1.13.0 is published at https://github.com/diegodobelo/strings, with eleven guitars.
 Four were fitted to recordings:
 
 | Guitar | Recordings | Average difference on unseen notes |
@@ -52,6 +52,10 @@ bar 101, because the score seems to have a slip there. The user heard it and ask
 Since 1.12.0 Measured Nylon fades faster up the neck (`wear`) and the place of the finger only weakens
 harmonics (`mark` 0.7). Error on unseen notes 5.32 to 5.13 dB, on fitted ones 5.49 to 5.03. The user compared both with the real one and found the new one closer.
 In `rumores()` the last note of the dance now stops when the next one is a step away on another string.
+
+Since 1.13.0 a third press of `.` plays pinch harmonics (`Way::Pinch`, `PINCH`), fitted to player 1 of
+[Guitar-TECHS](https://zenodo.org/records/14963133) (CC BY 4.0, credit required): an Ibanez PF300, bridge pickup, direct signal. The user said the squeal is convincing. A second press of `.` plays artificial harmonics (`Way::Octave`, `OCTAVE`), on every guitar.
+The user said they sound real. Two long notes of the solo are pinched (10.3 and 30.1 s); the user asked to publish it.
 
 The guitars were measured in different ways, so do not compare them with each other.
 
@@ -111,6 +115,14 @@ Simulation runs at 192 kHz and comes out at 48 kHz.
   hammer-ons. Pull-offs vary a lot from note to note (-10 to +1 dB): 2.1 dB fitted and about 3 unseen, no better there than changing the length alone (2.7), and the loss was set by hand between the two.
 - **A finger on a harmonic is an average of the string with itself one node later** (`touch` in `Loop`, `sg/harmfit.py`, 2.9 dB, all 18 notes used in the fit). The other
   vibrations end up 50 to 60 dB lower, as in the recordings. Over frets 7 and 5 ours fade faster after 1 s (18 dB against 10).
+- **Artificial harmonics** (`sg/artfit.py`, `artfit2.py`, `artcheck.py`): the 72 of EG-IPT are frets 1 to 12 with a finger 12 frets above, on every string, not
+  pinch harmonics. 4.6 dB on frets set aside (plain notes: 2.9 by the same measure). The pluck is equally soft on all strings, so the brightness of the string does not count. They
+  are 13 dB quieter than plain notes; the live program picks them harder. How firmly the finger touches is not known: 0.15 to 0.5 fit alike.
+- **Pinch harmonics** (`tc/what.py`, `pinfit*.py`, `pinside.py`, `pingrid.py`): the thumb stays 1/8 of the open string from the bridge, so the harmonic falls from the 8th at fret 1
+  to the 4th at fret 12 (right in 53 of 72 notes, within one in 66). Player 2, on the neck pickup, was nearer 1/6 and moved the hand above fret 16, never below the 3rd. The touch is short and
+  leaves the note itself 20 to 35 dB under the squeal on every string: that needs a thumb that stays longer on low notes and stops the sideways swing less.
+  Error on frets set aside 9.9 dB; the real notes differ by 8.0 from their own median, and plain notes in their place give 14.6. The real guitar is not the simulated one: each partial
+  is compared with the plain notes of its own guitar. `hold` was set by hand between the lowest error (0.37) and the clearest squeal (0.5).
 - **A nylon string fades faster the higher the finger is** (`wear`, `ny/why.py`, `ny/wear.py`): every string asks for it, up to twice as fast at the high frets,
   in the takes with the finger and with a pick. After 1 s the 1st string is now within 2 dB of the real one below fret 7 (it was 9 dB short).
 - **The high frets are quieter on the real nylon too**, with a finger. With a pick they are not, so that part is the player, not the wood: the level was left alone.
@@ -135,7 +147,7 @@ Simulation runs at 192 kHz and comes out at 48 kHz.
 ```sh
 cmake -S . -B build && cmake --build build --config Release
 build/Release/strings --test     # must end with "All checks passed."
-bash analysis/check.sh           # builds apart, runs the tests, compares the demos with version 1.12.0
+bash analysis/check.sh           # builds apart, runs the tests, compares the demos with version 1.13.0
 ```
 
 When only a new guitar was added, the demos of the others must stay byte-identical.
@@ -148,7 +160,7 @@ They need Python 3.9 or later and `analysis/requirements.txt`.
 
 | File | What it does |
 |---|---|
-| `check.sh`, `ref/` | All checks, and the demos of 1.12.0 as reference |
+| `check.sh`, `ref/` | All checks, and the demos of 1.13.0 as reference |
 | `chk/check.cpp` | Renders every string and fret of one guitar: `check <index> <strength> <file>` |
 | `an/analyse.py` | Shared tools: onset, harmonics, envelopes, fades |
 | `an/guit.py`, `an/steel1.py` | Load Meta's notes; measure one string into `gt/` |
@@ -166,7 +178,8 @@ They need Python 3.9 or later and `analysis/requirements.txt`.
 | `still_in.py` | Writes it into `strings.cpp`: `still_in.py v4 -6.88 -7.28 -7.17 -4.99 -5.23` |
 | `sg/` | The Gibson SG, run from there: `remote.py`, `index.py`, `fetch.py` (only the 414 plain direct notes, 0.84 GB of 24), `sgload.py`, `survey.py`, `fades.py`, `tone.py` (is there a place?), `where.py`, `final.py 7 .014` (the fit, in `gt/final.014.pkl`), `build.sh`, `cmpsg.py new hum`, `listen_sg.py 19 new 2.8`; `raw/ampli.cpp` plays a recording through the program's amplifier |
 | `sy/` | Strings that make the others ring, run from there: `symp.py <recordings>` (are they there?), `raw/sym.cpp`, `raw/play.cpp`, `raw/each.cpp` (every guitar without and with), `raw/fit.cpp`, `cmpall.py`, `listen_sy.py`, `listen_all.py` |
-| `sg/` techniques | `fetch_tec.py` (1855 files, 0.47 GB, in `raw_tec/`), `track.py` (pitch every 5 ms, `gt/tracks.pkl`), `tech.py`, `muted.py`, `palmfit.py`, `moves.py` (ours through the same tracker), `listen_tec.py`; `fetch_har.py`, `legato.py`, `legfit.py 1` or `-1`, `pullcheck.py`, `harm.py`, `harmfit.py`, `listen_leg.py`; the renders are in `sy/raw/`: `tec`, `palm`, `moves`, `items_new`, `items_old`, `items_leg`, `leg`, `harm` (the last two on `leg_strings.cpp`, a copy whose constants can change) |
+| `sg/` techniques | `fetch_tec.py` (1855 files, 0.47 GB, in `raw_tec/`), `track.py` (pitch every 5 ms, `gt/tracks.pkl`), `tech.py`, `muted.py`, `palmfit.py`, `moves.py` (ours through the same tracker), `listen_tec.py`; `fetch_har.py`, `legato.py`, `legfit.py 1` or `-1`, `pullcheck.py`, `harm.py`, `harmfit.py`, `listen_leg.py`; `art.py` (which notes they are), `artfit2.py`, `artcheck.py`, `listen_art.py` (artificial ones; `art_in.py` and `art_in2.py` are already applied); the renders are in `sy/raw/`: `tec`, `palm`, `moves`, `items_new`, `items_old`, `items_leg`, `leg`, `harm` (the last two on `leg_strings.cpp`, a copy whose constants can change) |
+| `tc/` | Pinch harmonics from Guitar-TECHS, run from there: `get.py`, `tcload.py` (one note every 4 s; string and fret from the place in the grid, not from the MIDI, which misses notes), `what.py P1`, `pinfit.py` (shared tools), `pinside.py`, `pingrid.py`, `pinlast.py`, `pinloud.py`, `listen_pin.py`; renders in `sy/raw/`: `pin`, `pintune`, `pincase`, `pinguit`. `pin_in*.py` are already applied |
 | `sg_in.py` | Writes it into `strings.cpp`: `sg_in.py final.014 -0.75 -2.54 9.00` |
 | `levels.cpp`, `shot.py` | Draw the screen into a picture, for `media/screenshot.png` |
 | `steel/`, `nylon/`, `audio/` | The downloaded recordings |
@@ -180,9 +193,11 @@ In the suggested order. The user has not chosen yet.
 
 1. **The still hand and the two-stage fade on the other electrics.** Done on Measured Three. The others have no recordings to fit to,
    and it changes how they sound, so the user must hear it first.
-2. **More of the SG:** EG-IPT also has artificial harmonics, trills and tremolo, and the same notes through a real amplifier.
+2. **More of the SG:** EG-IPT also has trills and tremolo, and the same notes through a real amplifier.
 3. **Martin HD-28**, from the [Discord SFZ GM Bank](https://github.com/sfzinstruments/Discord-SFZ-GM-Bank).
-   The only acoustic found with a known model, but it has just 15 notes. Confirm the licence (CC0?) in its files.
+   The only acoustic found with a known model. Licence confirmed: CC0, by Jeff Learman, in the header of
+   `026-Acoustic Guitar (steel).sfz` and in a forum post by the author. No credit required. It has 15 notes (E2 to B5, one take each, mono, 0.7 to 4.7 s, with a loop at the end);
+   string and fret are not documented. Enough for the wood and the tone, not for a fit string by string with frets set aside.
 
 No suitable recordings of a Telecaster, a Les Paul or an Ibanez were found.
 
@@ -194,7 +209,9 @@ No suitable recordings of a Telecaster, a Les Paul or an Ibanez were found.
 - Measured Horns: on the real one the low E is about 3 dB louder than here and the D and G strings quieter; there is no level per string yet.
 - Measured Three: the neck pickup is still about 3 dB short above 600 Hz at the attack.
 - A string still fading from an earlier note is not damped by the palm.
-- No artificial harmonics (EG-IPT has 72 at the bridge pickup, in `raw_har/`) or amplifier feedback.
+- Artificial harmonics: single notes are up to 8 dB louder or quieter than the real ones, whose player varies too.
+- Pinch harmonics: the squeal is 4 to 6 dB weaker than the real one from 0.2 to 0.5 s. On strings 1 to 3 of Measured Horns they are 8 to 15 dB quieter than plain notes, because of its dark pickup; 3 to 7 dB on the other electrics (real: 0 to 4).
+- No amplifier feedback.
 - Linux and macOS were never tested.
 
 ## Publishing a version

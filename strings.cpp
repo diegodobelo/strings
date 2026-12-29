@@ -181,7 +181,7 @@ struct Loop {
     Drain drain; Biquad wood; double part = 0;
     Delay past; double touch = 0, node = 2;                          // a finger touching the string at 1/node of its length
     Delay line; OnePole loss, shelf; Stiffness stiff;
-    double len = 100, gain = 0, keep = 1, whole = 100, lossDelay = 0, stiffDelay = 0;
+    double len = 100, gain = 0, keep = 1, whole = 100, trip = 100, lossDelay = 0, stiffDelay = 0;
     // t60: seconds to fade by 60 dB in the lows; t60hi: the same at 5 kHz; mid: see StringSpec.
     void tune(double f, double B, double t60, double t60hi, double mid) {
         const double period = SR / f;
@@ -204,13 +204,13 @@ struct Loop {
         bend(1);
     }
     // shrink: 1 = the plain note, less = higher. The filters add delay too.
-    void bend(double shrink) { len = std::max(1.0, whole * shrink - lossDelay - stiffDelay); }
+    void bend(double shrink) { trip = whole * shrink; len = std::max(1.0, trip - lossDelay - stiffDelay); }
     double step(double in) {
         double y = loss.lp(stiff.run(line.read(len)));
         if (keep < 1) y = keep * y + (1 - keep) * shelf.lp(y);
         if (part > 0) y -= part * wood.run(y);
         // Only the harmonics that stand still under the finger go on: the others meet themselves out of step.
-        if (touch > 0) { past.write(y); y = (1 - touch) * y + touch * past.read(whole / node); }
+        if (touch > 0) { past.write(y); y = (1 - touch) * y + touch * past.read(trip / node); }
         const double v = in + gain * y;
         line.write(v);
         return v;
@@ -235,6 +235,16 @@ struct Finger { double loss, strength, bright; };
 static const Finger HAMMER = {2.8, 0.154, 0.65}, PULL = {5.0, 0.35, 6.0};
 struct Touch { double hold, seconds, strength; };                    // how much of the string it stops, for how long, and how hard the pluck is
 static const Touch TOUCH = {0.5, 0.4, 0.7};
+// An artificial harmonic: a finger of the picking hand touches the string half way from the fret to the bridge, and the pick is behind it.
+// It sounds equally soft on every string, so bright does not add to the brightness of the string.
+struct Octave { double hold, seconds, strength, place, bright; };    // place: of the pick, 0 = bridge, 1 = fret
+static const Octave OCTAVE = {0.23, 0.33, 0.35, 0.15, 0.27};
+// A pinch harmonic, the squeal of rock guitar: the thumb brushes the string as it leaves the pick, always about as far from the bridge.
+// So the shorter the string, the lower the harmonic it leaves: the 8th at fret 1, the 4th at fret 12.
+// Fitted to the pinch harmonics of player 1 in Guitar-TECHS (CC BY 4.0): https://zenodo.org/records/14963133. It holds none of the recordings.
+static const Octave PINCH = {0.43, 0.028, 1.5, 0.5, 0.47};           // place: of the pick, 1 = under the thumb; seconds: at 440 Hz, longer on low notes
+constexpr double THUMB_SIDE = 0.45;                                  // the thumb stops this part of the sideways swing, so some of the note itself goes on
+constexpr double THUMB = 8;                                          // the open string is this many times longer than the way from the bridge to the thumb
 constexpr double PALM = 0.12;                                        // the value of mute that means the palm
 
 struct String {
@@ -325,6 +335,18 @@ struct String {
         vert.node = horiz.node = std::round(1 / (1 - std::pow(2, -fret / 12.0)));
         vert.touch = horiz.touch = TOUCH.hold; touching = TOUCH.seconds * SR;
     }
+    void octave(double strength) { grip(OCTAVE, 2, OCTAVE.place, strength); }
+    // Which harmonic a pinch leaves at this fret: the player finds the nearest place that rings, and moves the hand high on the neck.
+    static int squeal(int fret) { return std::max(3, static_cast<int>(std::lround(THUMB * std::pow(2, -fret / 12.0)))); }
+    void pinch(double strength) {
+        const int node = squeal(at);
+        grip(PINCH, node, PINCH.place / node, strength);
+        horiz.touch *= THUMB_SIDE; touching *= std::sqrt(period * 440 / SR);
+    }
+    void grip(const Octave& o, double node, double place, double strength) {
+        vert.node = horiz.node = node; vert.touch = horiz.touch = o.hold; touching = o.seconds * SR;
+        pluckAt = place; brighten(strength, o.bright / spec.bright);
+    }
     void brighten(double strength, double more) {
         const double bright = (2500 + 9000 * strength) * spec.bright * more * std::pow(period * spec.freq / SR, spec.dull); // harder is brighter
         tip1.set(bright); tip2.set(bright * 1.6);
@@ -361,7 +383,8 @@ struct String {
 // bend and vibrato in semitones. Without a pluck: mute 0 stops the string, mute 1 only moves the finger.
 // way: how the note comes about. Slide and Legato need no pluck: the finger goes to this fret; with string -1, all strings played
 // last go up or down by this many frets. Legato with a pluck uses the pick only if the string is not ringing. Harmonic is a pluck of the open string, with a finger touching it over this fret.
-enum class Way { Plain, Slide, Legato, Harmonic };
+// Octave is an artificial harmonic: the note of the fret, sounding an octave higher. Pinch is the squeal of rock guitar.
+enum class Way { Plain, Slide, Legato, Harmonic, Octave, Pinch };
 struct Event { double t; int string, fret; double strength, mute; bool pluck; double bend = 0, vibrato = 0; Way way = Way::Plain; };
 using Score = std::vector<Event>;
 
@@ -552,10 +575,12 @@ public:
         for (const String& q : str) all -= q.give * q.up;
         for (int i = 0; i < 6; ++i) {
             if (next[i].t >= 0 && t >= next[i].t) {
-                const bool harmonic = next[i].e.way == Way::Harmonic;
+                const bool harmonic = next[i].e.way == Way::Harmonic, octave = next[i].e.way == Way::Octave, pinch = next[i].e.way == Way::Pinch;
                 str[i].note(harmonic ? 0 : next[i].e.fret, next[i].e.mute);
-                str[i].pluck(next[i].e.strength * (harmonic ? TOUCH.strength : 1));
+                str[i].pluck(next[i].e.strength * (harmonic ? TOUCH.strength : octave ? OCTAVE.strength : pinch ? PINCH.strength : 1));
                 if (harmonic) str[i].harmonic(next[i].e.fret);
+                if (octave) str[i].octave(next[i].e.strength * OCTAVE.strength);
+                if (pinch) str[i].pinch(next[i].e.strength * PINCH.strength);
                 bell[i] = harmonic;
                 fret[i] = next[i].e.fret;
                 move(next[i].e); settle(t, next[i].e.mute);
@@ -1067,14 +1092,16 @@ static std::string noteName(int semitones) {
     return names[semitones % 12];
 }
 
+enum class Bells { Off, Natural, Artificial, Pinch };                // what the harmonics key chose
 struct Hand {
-    bool damped = false, down = true, legato = false, harmonics = false;
+    bool damped = false, down = true, legato = false;
+    Bells bells = Bells::Off;
     int chord = 0;
     // The notes for a key; empty if the key plays nothing.
     Score play(int key, std::string& label) {
         Score s; int i;
         const double mute = damped ? PALM : 1;
-        if (harmonics && key != '[' && key != ']') {                  // a row for each fret, a key for each string; the chord keys strum them all
+        if (bells == Bells::Natural && key != '[' && key != ']') {                  // a row for each fret, a key for each string; the chord keys strum them all
             if ((key >= '1' && key <= '8') || key == ' ') {
                 for (int k = 0; k < 6; ++k) s.push_back({k * 0.03, k, 12, 0.6, 1, true, 0, 0, Way::Harmonic});
                 label = "Harmonics, fret 12";
@@ -1106,6 +1133,16 @@ struct Hand {
                 if (there >= 0 && there <= 22 && std::abs(there - lastFret) <= 4) str = lastString;
             }
             lastString = str; lastFret = note - OPEN[str];
+            if (bells == Bells::Artificial) {                         // they are much quieter, so the pick works harder
+                s.push_back({0, str, note - OPEN[str], 1, 1, true, 0, 0, Way::Octave});
+                label = noteName(note) + ", an octave up";
+                return s;
+            }
+            if (bells == Bells::Pinch) {
+                s.push_back({0, str, note - OPEN[str], 0.6, 1, true, 0, 0, Way::Pinch});
+                label = noteName(note) + ", pinched";
+                return s;
+            }
             s.push_back({0, str, note - OPEN[str], 0.6, mute, true, 0, 0, legato ? Way::Legato : Way::Plain});
             label = noteName(note);
         }
@@ -1163,7 +1200,8 @@ private:
 
 // Everything the screen shows.
 struct View {
-    Setup setup; bool damped = false, legato = false, harmonics = false, bend = false, vibrato = false, solo = false, tune = false;
+    Bells bells = Bells::Off;
+    Setup setup; bool damped = false, legato = false, bend = false, vibrato = false, solo = false, tune = false;
     double volume = 0, out = 0, cpu = 0;
     std::string label;
     StringView strings[6];
@@ -1212,6 +1250,7 @@ static std::string neckLine(const View& v, int str) {
 }
 
 static std::string screen(const View& v) {
+    const bool natural = v.bells == Bells::Natural;
     std::string o = "\x1b[H";
     auto put = [&](const std::string& s) { o += s + "\x1b[K\r\n"; };
     const auto& all = guitars(); const Guitar& g = all[v.setup.guitar];
@@ -1239,21 +1278,21 @@ static std::string screen(const View& v) {
     row = "      " + ink(Dim);
     for (int f = 1; f <= 22; ++f) row += f == 3 || f == 5 || f == 7 || f == 9 || f == 12 || f == 15 || f == 17 || f == 19 || f == 21 ? (f < 10 ? " " : "") + std::to_string(f) + " " : "   ";
     put(row + PLAIN);
-    put("  " + BOLD + padded(v.label, 53) + PLAIN + (v.harmonics ? ink(Green) + "over frets 7, 12, 5"
+    put("  " + BOLD + padded(v.label, 53) + PLAIN + (natural ? ink(Green) + "over frets 7, 12, 5" : v.bells == Bells::Artificial ? ink(Green) + "notes an octave up" : v.bells == Bells::Pinch ? ink(Green) + "notes pinched"
         : ink(Blue) + "chords " + ink(Green) + "notes " + ink(Orange) + "power") + PLAIN);
 
     auto bell = [&](int fretRow, int i) { return i < 6 ? noteName(OPEN[i] + TOUCHED[fretRow].above) : std::string(); };
     row = "  ";
-    for (int i = 0; i < 8; ++i) row += keyCap(v, static_cast<char>('1' + i), v.harmonics ? "all" : CHORDS[i].name, Blue);
+    for (int i = 0; i < 8; ++i) row += keyCap(v, static_cast<char>('1' + i), natural ? "all" : CHORDS[i].name, Blue);
     put(row + keyCap(v, '9', "bend", Purple, v.bend) + keyCap(v, '0', "vibr", Purple, v.vibrato) + keyCap(v, ';', "leg", Purple, v.legato));
     row = "    ";
-    for (int i = 0; ROW_HIGH[i]; ++i) row += keyCap(v, static_cast<char>(ROW_HIGH[i] - 32), v.harmonics ? bell(0, i) : noteName(HIGH[i]), Green);
+    for (int i = 0; ROW_HIGH[i]; ++i) row += keyCap(v, static_cast<char>(ROW_HIGH[i] - 32), natural ? bell(0, i) : noteName(HIGH[i]), Green);
     put(row);
     row = "     ";
-    for (int i = 0; ROW_LOW[i]; ++i) row += keyCap(v, static_cast<char>(ROW_LOW[i] - 32), v.harmonics ? bell(1, i) : noteName(LOW[i]), Green);
-    put(row + keyCap(v, '.', "harm", Purple, v.harmonics));
+    for (int i = 0; ROW_LOW[i]; ++i) row += keyCap(v, static_cast<char>(ROW_LOW[i] - 32), natural ? bell(1, i) : noteName(LOW[i]), Green);
+    put(row + keyCap(v, '.', v.bells == Bells::Artificial ? "art" : v.bells == Bells::Pinch ? "pinch" : "harm", Purple, v.bells != Bells::Off));
     row = "       ";
-    for (int i = 0; ROW_POWER[i]; ++i) row += keyCap(v, static_cast<char>(ROW_POWER[i] - 32), v.harmonics ? bell(2, i) : noteName(POWER[i]) + "5", v.harmonics ? Green : Orange);
+    for (int i = 0; ROW_POWER[i]; ++i) row += keyCap(v, static_cast<char>(ROW_POWER[i] - 32), natural ? bell(2, i) : noteName(POWER[i]) + "5", natural ? Green : Orange);
     put(row + keyCap(v, SOLO_KEY, "solo", Gold, v.solo) + keyCap(v, '[', "] sl", Purple, v.lit[']']) + keyCap(v, TUNE_KEY, "tune", Gold, v.tune));
 
     auto help = [](const char* key, const char* what) {
@@ -1266,16 +1305,17 @@ static std::string screen(const View& v) {
     return o + "\x1b[K\x1b[J";
 }
 
-// How a note of a tune begins: with the pick, by the fretting hand alone, or by sliding there from the note before.
-enum class By { Pick, Finger, Slide };
+// How a note of a tune begins: with the pick, by the fretting hand alone, by sliding there from the note before, or pinched into a squeal.
+enum class By { Pick, Finger, Slide, Pinch };
 // len in beats. shake: when the vibrato starts, as a part of the note; 1 = never.
 struct Tune { double len; int string, fret; By by = By::Pick; double bend = 0, shake = 1; };
 
 // A rock solo in E minor, 126 beats a minute: a palm-damped riff with harmonics, a tune with bends, the riff again, a run
-// that climbs the neck without the pick, bends in unison, a high wail, a fall and a last chord.
+// that climbs the neck without the pick, bends in unison, a high wail, a fall and a last chord. Two long notes are pinched, where
+// the squeal lands two octaves above the note, so it stays in key.
 static Score solo() {
     Score s; const double beat = 60 / 126.0;
-    const By P = By::Pick, F = By::Finger, S = By::Slide;
+    const By P = By::Pick, F = By::Finger, S = By::Slide, X = By::Pinch;
     auto at = [&](double b) { return 0.1 + b * beat; };
     auto quiet = [&](double b) { stop(s, at(b) - 0.012); };
     // The riff: low E with the palm, and power chords. A slide moves the chord that rings.
@@ -1293,13 +1333,13 @@ static Score solo() {
         for (size_t i = 0; i < notes.size(); ++i) {
             const Tune& n = notes[i]; const double t = at(b), end = at(b + n.len);
             const double strength = n.fret > 15 ? 1.8 : n.bend > 0 || n.len >= 1 ? 1.1 : 0.85;
-            if (n.by == P) s.push_back({t, n.string, n.fret, strength, 1, true, n.bend});
+            if (n.by == P || n.by == X) s.push_back({t, n.string, n.fret, strength, 1, true, n.bend, 0, n.by == X ? Way::Pinch : Way::Plain});
             else {
                 s.push_back({t, n.string, n.fret, 0, 1, false, n.bend});       // lets go of the bend before
                 s.push_back({t, n.string, n.fret, strength, 1, n.by == F, 0, 0, n.by == F ? Way::Legato : Way::Slide});
             }
             if (n.shake < 1) s.push_back({t + (end - t) * n.shake, n.string, n.fret, 0, 1, false, n.bend, VIBRATO});
-            if (i + 1 == notes.size() || notes[i + 1].by == P || notes[i + 1].string != n.string) s.push_back({end - 0.012, n.string, n.fret, 0, 0, false});
+            if (i + 1 == notes.size() || notes[i + 1].by == P || notes[i + 1].by == X || notes[i + 1].string != n.string) s.push_back({end - 0.012, n.string, n.fret, 0, 0, false});
             b += n.len;
         }
     };
@@ -1308,7 +1348,7 @@ static Score solo() {
     power(12, 0); quiet(13); chime(13, 12, 2, 4); chime(14, 7, 2, 4); chime(15, 5, 2, 4); quiet(16);
 
     tune(16, {{1.5, 3, 14, P, BEND, 0.45}, {0.5, 4, 12}, {0.5, 4, 15}, {0.5, 4, 12, F}, {0.5, 3, 14}, {0.5, 3, 12, F},
-              {1.5, 2, 14, P, 0, 0.4}, {0.25, 3, 7}, {0.75, 3, 14, S}, {1.5, 4, 15, P, BEND, 0.4},
+              {1.5, 2, 14, X, 0, 0.4}, {0.25, 3, 7}, {0.75, 3, 14, S}, {1.5, 4, 15, P, BEND, 0.4},
               {0.5, 5, 12}, {0.25, 5, 15}, {0.25, 5, 12, F}, {0.5, 4, 15}, {0.5, 4, 15, P, BEND}, {0.5, 4, 12}, {1.5, 3, 14, P, 0, 0.35},
               {0.5, 4, 12}, {2, 5, 15, P, BEND, 0.4}, {0.5, 5, 15, F}, {0.5, 5, 12, F}, {0.5, 4, 15}});
 
@@ -1340,7 +1380,7 @@ static Score solo() {
     const int box[5][3] = {{5, 15, 12}, {4, 15, 12}, {3, 14, 12}, {2, 14, 12}, {1, 14, 12}};
     for (const auto& x : box) for (int k = 0; k < 2; ++k) { fall.push_back({0.25, x[0], x[1], k ? F : P}); fall.push_back({0.25, x[0], x[2], F}); }
     tune(58, fall);
-    tune(63, {{1, 0, 12, P, 0, 0.3}});
+    tune(63, {{1, 0, 12, X, 0, 0.3}});
 
     for (double c : {64.0, 64.25, 64.5, 65.0, 65.25, 65.5}) chug(c);
     power(66, 3); power(67, 5); shift(67.5, 7);
@@ -1557,7 +1597,7 @@ static int runLive() {
             else if (k == KDown)  volume = std::max(0.0, volume - 0.1);
             else if (k == '\t')   hand.damped = !hand.damped;
             else if (k == ';')    hand.legato = !hand.legato;
-            else if (k == '.')    hand.harmonics = !hand.harmonics;
+            else if (k == '.')    hand.bells = hand.bells == Bells::Off ? Bells::Natural : hand.bells == Bells::Natural ? Bells::Artificial : hand.bells == Bells::Artificial ? Bells::Pinch : Bells::Off;
             else if (k == '\r' || k == '\n') { stop(s, 0); label.clear(); }
             else if (music) {                                         // again: stop
                 stop(s, 0); label.clear();
@@ -1582,7 +1622,7 @@ static int runLive() {
         bend = con.held('9'); vibrato = con.held('0');
         if (Clock::now() - drawn > std::chrono::milliseconds(30)) {
             drawn = Clock::now();
-            View v; v.setup = now; v.damped = hand.damped; v.legato = hand.legato; v.harmonics = hand.harmonics; v.bend = bend; v.vibrato = vibrato; v.volume = volume; v.cpu = cpu; v.label = label;
+            View v; v.setup = now; v.damped = hand.damped; v.legato = hand.legato; v.bells = hand.bells; v.bend = bend; v.vibrato = vibrato; v.volume = volume; v.cpu = cpu; v.label = label;
             { std::lock_guard<std::mutex> l(mx); std::copy(strings, strings + 6, v.strings); out = std::max(out * 0.85, loudest); loudest = 0; }
             v.out = out; const bool playing = drawn < soloEnds; v.solo = playing && piece == SOLO; v.tune = playing && piece != SOLO;
             if (!playing && label == PIECES[piece]) label.clear();
@@ -1762,10 +1802,10 @@ static Result testFinger(double bend, double vibrato) {
 }
 
 // Presses every key, the way the live program does.
-static Result testLive(const Setup& s, bool damped, double* cpu = nullptr, bool harmonics = false) {
-    Stage stage(liveRig(s)); Hand hand; hand.damped = damped; hand.harmonics = harmonics; hand.legato = damped;
+static Result testLive(const Setup& s, bool damped, double* cpu = nullptr, Bells bells = Bells::Off) {
+    Stage stage(liveRig(s)); Hand hand; hand.damped = damped; hand.bells = bells; hand.legato = damped;
     std::string label; std::vector<float> out(BLOCK * 2);
-    const std::string keys = harmonics ? "18 asdfghqwertyzxcvbn" : std::string("12345678 ") + ROW_LOW + ROW_HIGH + ROW_POWER;
+    const std::string keys = bells == Bells::Natural ? "18 asdfghqwertyzxcvbn" : std::string("12345678 ") + ROW_LOW + ROW_HIGH + ROW_POWER;
     bool ok = true; double peak = 0, quietest = 1; long blocks = 0;
     const auto t0 = std::chrono::steady_clock::now();
     for (char k : keys) {
@@ -1836,6 +1876,39 @@ static Result testSlide() {
         line += " " + std::to_string(static_cast<int>(want[i]));
     }
     return {ok, std::string(ok ? "ok  " : "FAIL") + " slide: frets" + line};
+}
+
+// Artificial harmonics must sound an octave above the fret, whatever the guitar, and leave almost nothing of the fret's own note.
+static Result testOctaves() {
+    bool ok = true; double worst = -99;
+    for (int g : {1, 9, 10}) for (int i = 0; i < 6; ++i) for (int fret : {1, 5, 9, 12}) {
+        const std::vector<float> x = record(guitars()[g], 0, {{0.0, i, fret, 0.7, 1, true, 0, 0, Way::Octave}}, RATE);
+        const double f = guitars()[g].strings[i].freq * std::pow(2, fret / 12.0);
+        const double dB = 20 * std::log10(strengthAt(x, RATE / 4, RATE / 2, f) / strengthAt(x, RATE / 4, RATE / 2, 2 * f));
+        worst = std::max(worst, dB); if (!(dB < -30)) ok = false;
+    }
+    char line[120]; std::snprintf(line, sizeof line, "%-4s artificial harmonics: the note of the fret stays %.0f dB below or more", ok ? "ok" : "FAIL", -worst);
+    return {ok, line};
+}
+
+// Against the plain note, a pinch must raise the harmonic under the thumb over the ones below it. How loud each one is by itself depends on the pickup too.
+static Result testPinch() {
+    bool ok = true; double worst = 99;
+    for (int g : {5, 10}) for (int i = 0; i < 6; ++i) for (int fret : {1, 5, 9, 12}) {   // at the bridge pickup, as in the recordings
+        const StringSpec& q = guitars()[g].strings[i]; const int n = String::squeal(fret);
+        const double f = q.freq * std::pow(2, fret / 12.0), B = q.stiffness * std::pow(2, fret / 6.0);
+        double stands[2];                                             // the squeal against all the ones below it but its neighbour, in dB
+        for (int pinched : {0, 1}) {
+            const std::vector<float> x = record(guitars()[g], static_cast<int>(guitars()[g].positions.size()) - 1, {{0.0, i, fret, 0.6, 1, true, 0, 0, pinched ? Way::Pinch : Way::Plain}}, RATE / 2);
+            auto level = [&](int k) { return strengthAt(x, RATE / 10, RATE / 5, k * f * std::sqrt((1 + B * k * k) / (1 + B))); };
+            double rest = 0; for (int k = 1; k < n - 1; ++k) rest += level(k) * level(k);
+            stands[pinched] = 20 * std::log10(level(n) / std::sqrt(rest));
+        }
+        worst = std::min(worst, stands[1] - stands[0]);
+    }
+    if (!(worst > 10)) ok = false;
+    char line[120]; std::snprintf(line, sizeof line, "%-4s pinch harmonics: the squeal gains %.0f dB or more over the rest of the note", ok ? "ok" : "FAIL", worst);
+    return {ok, line};
 }
 
 // Harmonics must sound at twice, three and four times the open string, and leave almost nothing of the string itself.
@@ -1932,8 +2005,8 @@ static Result testTune(const char* name, const Score& all, int notes, int second
 // The screen must fit in 80 x 24 whatever is selected.
 static Result testScreen() {
     int widest = 0, tallest = 0;
-    for (bool h : {false, true}) for (int g = 0; g < static_cast<int>(guitars().size()); ++g) for (int p = 0; p < static_cast<int>(guitars()[g].positions.size()); ++p) for (int a = 0; a < 3; ++a) {
-        View v; v.harmonics = h; v.setup = {g, p, a}; v.damped = v.bend = v.solo = v.tune = true; v.volume = 1.5; v.out = 1; v.label = h ? "G#, harmonic over fret 12" : "Am down";
+    for (Bells h : {Bells::Off, Bells::Natural, Bells::Artificial, Bells::Pinch}) for (int g = 0; g < static_cast<int>(guitars().size()); ++g) for (int p = 0; p < static_cast<int>(guitars()[g].positions.size()); ++p) for (int a = 0; a < 3; ++a) {
+        View v; v.bells = h; v.setup = {g, p, a}; v.damped = v.bend = v.solo = v.tune = true; v.volume = 1.5; v.out = 1; v.label = h != Bells::Off ? "G#, harmonic over fret 12" : "Am down";
         for (int i = 0; i < 6; ++i) v.strings[i] = {i * 4, 1, true, true};
         int x = 0, y = 1; const std::string s = screen(v);
         for (size_t i = 0; i < s.size(); ++i) {
@@ -1952,8 +2025,8 @@ static Result testScreen() {
 static int selfTest() {
     std::vector<std::function<Result()>> jobs;
     for (int g = 0; g < static_cast<int>(guitars().size()); ++g) jobs.push_back([g] { return testTuning(g); });
-    jobs.push_back(testSlide); jobs.push_back(testHarmonics); jobs.push_back(testLegato);
-    for (int g : {0, 7, 9, 10}) jobs.push_back([g] { return testLive(setup(g, 0), false, nullptr, true); });
+    jobs.push_back(testSlide); jobs.push_back(testHarmonics); jobs.push_back(testOctaves); jobs.push_back(testPinch); jobs.push_back(testLegato);
+    for (int g : {0, 7, 9, 10}) for (Bells b : {Bells::Natural, Bells::Artificial, Bells::Pinch}) jobs.push_back([g, b] { return testLive(setup(g, 0), false, nullptr, b); });
     for (double b : {0.0, BEND}) for (double v : {0.0, VIBRATO}) jobs.push_back([b, v] { return testFinger(b, v); });
     jobs.push_back(testLiveBend); jobs.push_back(testPhase); jobs.push_back(testScreen); 
     jobs.push_back([] { return testTune("Greensleeves", greensleeves(), 69, 44); }); jobs.push_back([] { return testTune("Carcassi", study(), 51, 88); });
@@ -1984,7 +2057,7 @@ int main(int argc, char** argv) {
     if (argc < 2) return runLive();
     const std::string arg = argv[1];
     if (arg == "--test") return selfTest();
-    if (arg == "--version") { std::puts("strings 1.12.0"); return 0; }
+    if (arg == "--version") { std::puts("strings 1.13.0"); return 0; }
     if (arg == "--list") { int n = 0; for (const Guitar& g : guitars()) std::printf("%2d  %-18s %s\n", ++n, g.name, g.about); return 0; }
     if (arg.empty() || arg[0] == '-') {
         std::puts("strings            play live with the keyboard\n"
