@@ -81,7 +81,7 @@ To add one, copy an entry in `guitars()` in `strings.cpp` and change the numbers
 - **String:** a delay as long as one round trip between the bridge and the fret. On every
   trip, filters take away a little energy (more from the highs) and add the stiffness of steel.
 - **Bend and vibrato:** the round trip gets shorter while the string rings.
-- **Pick:** a step in force, let go at one point of the string.
+- **Pick:** a step in force, let go at one point of the string. On Measured Three, that point moves with the pickup in use, as in the recordings.
 - **Acoustic:** the force on the bridge goes through the resonances of the body.
 - **Electric:** each pickup coil hears one point of the string. The switch adds them up, or
   subtracts them when they are out of phase. Then come distortion and the speaker.
@@ -101,6 +101,7 @@ To add one, copy an entry in `guitars()` in `strings.cpp` and change the numbers
 
 - The body of the first Acoustic was made by hand; only the measured ones have a measured body.
 - Measured Nylon: the low thump of the body is too strong on the first frets of the 1st string.
+- Measured Three: the neck pickup is a little less open than the real one at the start of the note.
 - One string does not make the others ring.
 - No slides or amplifier feedback.
 - Only tested on Windows.

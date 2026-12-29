@@ -226,9 +226,9 @@ struct String {
     Delay pick, tap;
     struct Coil { double early, late, level; };                      // it hears each wave twice: before and after the bridge
     std::vector<Coil> coils;
-    OnePole tip1, tip2, scrapeHp;
+    OnePole tip1, tip2, scrapeHp, settle;
     Rng rng;
-    double period = 1000, force = 0, scrape = 0, side = 0.25, noise = 0.03;
+    double period = 1000, force = 0, scrape = 0, side = 0.25, noise = 0.03, mark = 1, linger = 0;
     double bendTo = 0, vibratoTo = 0;                                // where the finger is going, in semitones
     double push = 0, bent = 0, vibrato = 0, wave = 0;                // where it is now
 
@@ -243,9 +243,11 @@ struct String {
     void note(int fret, double mute) {
         const double f = spec.freq * std::pow(2, fret / 12.0), B = spec.stiffness * std::pow(2, fret / 6.0);
         const double t = 0.08 * std::pow(spec.t60 / 0.08, mute), hi = 0.035 * std::pow(spec.t60hi / 0.035, mute);
-        period = SR / f;
+        period = SR / f; settle.set(f / 3);
         vert.tune(f * 1.0001, B, t, hi, spec.mid);
-        horiz.tune(f * 0.9998, B, t * 1.8, hi * 1.3, spec.mid);
+        const double more = linger > 0 ? std::pow(linger, mute) : 0;  // a damped string stops both ways
+        if (more > 0) horiz.tune(f * 0.9998, B, t * more, hi * more, spec.mid / more);
+        else horiz.tune(f * 0.9998, B, t * 1.8, hi * 1.3, spec.mid);
     }
     // The finger pushes the string sideways. That tightens it, so vibrato only goes up too.
     void finger() {
@@ -271,7 +273,8 @@ struct String {
         const double f = tip2.lp(tip1.lp(force)) + scrapeHp.hp(rng.bi()) * scrape * noise;
         pick.write(f);
         // One wave goes straight to the bridge; the other visits the fret first and comes back inverted.
-        const double in = f - pick.read(std::max(1.0, period * (1 - pickPos)));
+        double in = f - pick.read(std::max(1.0, period * (1 - pickPos)));
+        if (mark < 1) in = mark * in + (1 - mark) * (f - settle.lp(f));   // part of the pluck leaves no trace of its place
         const double v = (1 - side) * vert.step(in) + side * horiz.step(in);
         tap.write(v);
         for (const Coil& c : coils) pickup += c.level * (tap.read(c.early) - tap.read(c.late));
@@ -308,6 +311,7 @@ struct Position {                                                    // one posi
     const char* name;
     std::vector<double> level;                                       // one per pickup; a minus sign turns its phase around
     double peakHz, q;                                                // the coils and the cable ring here, and cut what is above
+    double pick = 0;                                                 // where the hand goes to pick here; 0 = pickPos of the guitar
 };
 struct Resonance { double f, q, now, before; };                       // its strength: from this sample and the one before
 struct Guitar {
@@ -323,6 +327,8 @@ struct Guitar {
     Drain drain = {};
     double side = 0.25, sideDrain = 0.4;                             // how much of the swing is sideways, and how much of that the wood drains
     double scrape = 0.03;                                            // noise of the pick on the string; a fingertip makes less
+    double mark = 1;                                                 // how much of the place of the pick is heard: 1 = some harmonics vanish, less = they only weaken
+    double linger = 0;                                               // how many times longer the sideways swing sounds, at every pitch; 0 = 1.8 in the lows, 1.3 in the highs
 };
 
 // scale in inches, gauge of the 1st string in thousandths of an inch, sustain compared with the first electric.
@@ -363,11 +369,12 @@ static const std::vector<Guitar>& guitars() {
          {{"neck", {0.85, 0}, 2900, 1.6}, {"both, out of phase", {-0.55, 0.95}, 3400, 1.7}, {"bridge", {0, 1.4}, 3200, 1.8}}, 1},
         // Numbers fitted to EGFxSet: https://zenodo.org/records/7044411 (CC BY 4.0). It holds none of the recordings.
         {"Measured Three", "Fitted to recordings of a real Fender Stratocaster", false,
-         {{ 82.41, 1.51e-4, 10.0, 1.66, 45, 0.63}, {110.00, 8.9e-5, 18.9, 2.29, 41, 0.38}, {146.83, 5.3e-5, 13.2, 0.55, 16, 0.70},
-          {196.00, 1.02e-4, 9.0, 2.11, 15, 0.69}, {246.94, 2.75e-5, 23.5, 2.83, 16, 5.70}, {329.63, 1.53e-5, 15.6, 7.59, 19, 2.98}},
-         0.050, {{0.254, false}, {0.151, false}, {0.064, false}},
-         {{"neck", {1.71, 0, 0}, 2855, 0.22}, {"neck + middle", {1.27, 1.27, 0}, 3321, 0.12}, {"middle", {0, 2.43, 0}, 1658, 0.22},
-          {"middle + bridge", {0, 1.35, 1.35}, 5800, 0.12}, {"bridge", {0, 0, 2.87}, 1521, 0.35}}, 0},
+         {{ 82.41, 1.51e-4, 4.9, 4.15, 68, 0.14}, {110.00, 8.9e-5, 9.0, 0.60, 68, 0.21}, {146.83, 5.3e-5, 6.5, 0.15, 4, 0.69},
+          {196.00, 1.02e-4, 6.5, 1.00, 30, 0.38}, {246.94, 2.75e-5, 4.9, 0.96, 8, 5.06}, {329.63, 1.53e-5, 2.8, 4.55, 8, 5.06}},
+         0.160, {{0.254, false}, {0.151, false}, {0.064, false}},
+         {{"neck", {0.774, 0, 0}, 3050, 2.21, 0.218}, {"neck + middle", {0.549, 0.549, 0}, 4089, 1.29, 0.160},
+          {"middle", {0, 1.06, 0}, 3155, 1.50, 0.128}, {"middle + bridge", {0, 0.76, 0.76}, 3506, 3.12, 0.149},
+          {"bridge", {0, 0, 1.57}, 2741, 1.74, 0.168}}, 0, true, {}, {}, 0.40, 0.4, 0.03, 0.25, 2.5},
         // Numbers fitted to Meta Steel Guitar (CC0): https://github.com/facebookincubator/Meta-open-sound. No recordings here either.
         {"Measured Acoustic", "Fitted to recordings of a real steel-string acoustic", true,
          {{ 82.41, 1.09e-4, 7.6, 0.83, 23.4}, {110.00, 5.2e-5, 8.3, 0.67, 13.5}, {146.83, 4.1e-5, 12.2, 0.78, 11.9},
@@ -398,7 +405,7 @@ struct StringView { int fret = 0; double level = 0; bool bent = false, shaking =
 // Plays notes one sample at a time.
 class Player {
 public:
-    Player(const Guitar& g, int position) : pickPos(g.pickPos), still(g.still) {
+    Player(const Guitar& g, int position) : pickPos(g.positions[position].pick > 0 ? g.positions[position].pick : g.pickPos), still(g.still) {
         struct Place { double pos, level; };
         std::vector<Place> places; double farthest = 0;
         for (size_t p = 0; p < g.pickups.size(); ++p) {
@@ -411,7 +418,7 @@ public:
         for (int i = 0; i < 6; ++i) {
             str[i].vert.drain = str[i].horiz.drain = g.drain;
             str[i].horiz.drain.loss *= g.sideDrain;                  // the top moves up and down, not sideways
-            str[i].side = g.side; str[i].noise = g.scrape;
+            str[i].side = g.side; str[i].noise = g.scrape; str[i].mark = g.mark; str[i].linger = g.linger;
             str[i].init(g.strings[i], 0x1234567u * (i + 1));
             // A wave passes the far coils first, then the near ones, the bridge, and all of them again.
             const double half = SR / g.strings[i].freq / 2;          // pickups do not move with the fret
@@ -1578,7 +1585,7 @@ int main(int argc, char** argv) {
     if (argc < 2) return runLive();
     const std::string arg = argv[1];
     if (arg == "--test") return selfTest();
-    if (arg == "--version") { std::puts("strings 1.4.0"); return 0; }
+    if (arg == "--version") { std::puts("strings 1.5.0"); return 0; }
     if (arg == "--list") { int n = 0; for (const Guitar& g : guitars()) std::printf("%2d  %-18s %s\n", ++n, g.name, g.about); return 0; }
     if (arg.empty() || arg[0] == '-') {
         std::puts("strings            play live with the keyboard\n"

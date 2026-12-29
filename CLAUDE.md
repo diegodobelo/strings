@@ -13,14 +13,17 @@ no third-party libraries. Everything is in `strings.cpp`. It grew out of
 parameters from them, simulate the same notes and compare. Nobody on the project has an instrument
 to record, so the recordings must be public and their licence must allow this use.
 
-**State:** version 1.4.0 is published at https://github.com/diegodobelo/strings, with ten guitars.
+**State:** version 1.5.0 is published at https://github.com/diegodobelo/strings, with ten guitars.
 Three were fitted to recordings:
 
 | Guitar | Recordings | Average difference on unseen notes |
 |---|---|---|
-| Measured Three (Stratocaster) | [EGFxSet](https://zenodo.org/records/7044411), CC BY 4.0, credit required | 5.2 dB (6.8 for Single-coil Three) |
+| Measured Three (Stratocaster) | [EGFxSet](https://zenodo.org/records/7044411), CC BY 4.0, credit required | 4.5 dB (5.2 for its version in 1.4.0; 6.8 for Single-coil Three, by an older measure) |
 | Measured Acoustic | [Meta Steel Guitar](https://github.com/facebookincubator/Meta-open-sound), CC0 | 6.2 dB (9.8 for Acoustic) |
 | Measured Nylon | Meta Nylon Guitar, same place, CC0 | 5.4 dB (11.7 for Measured Acoustic; 7.3 between two real takes) |
+
+Measured Three was fitted again in 1.5.0, with a hand that stays put and a string that fades in two stages: closer in 142 of 180
+unseen notes. The user listened to three fits and found the last one the closest.
 
 The guitars were measured in different ways, so do not compare them with each other.
 
@@ -50,7 +53,7 @@ Simulation runs at 192 kHz and comes out at 48 kHz.
 ## What the recordings taught
 
 - **The picking hand stays put**, about 13 cm from the bridge on the acoustic, whatever the fret
-  (`still = true`). The nylon does the same, at 15 cm. The other eight guitars still move the pick along with the fretting hand.
+  (`still = true`). The nylon does the same, at 15 cm. The other seven guitars, all but these two and Measured Three, still move the pick along with the fretting hand.
 - **The wood takes energy from the string.** The top resonates near 193 Hz, so the open G (196 Hz)
   dies fast. Without `Drain` it rang through the whole phrase.
 - **Each pickup position needs its own coil filter**, and each string its own brightness.
@@ -59,6 +62,13 @@ Simulation runs at 192 kHz and comes out at 48 kHz.
   body on the sound of whole notes, in windows of time (`ny/direct.py`).
 - **Averages over the neck hide errors that cancel out.** The 1st nylon string was dark up to fret 12 and too bright above:
   look at low and high frets apart. Its brightness now falls up the neck (`dull`).
+- **On the Stratocaster the hand stays put too, but near the pickup in use** (`Position::pick`): 0.22 of the open string at the neck,
+  0.14 to 0.17 at the others. The place leaves only a soft mark (`mark`): real harmonics weaken, they do not vanish.
+  With complete notches the fit ran away to 0.05, which was not a real place.
+- **Fit the fade on the loudness over time too** (`sh/sustain.py`). When a note rings too long, matching the average loudness makes its attack weak.
+- **A real string fades in two stages**, fast and then slowly (1st string near 600 Hz: 24, 15, then 12 dB per second). One fade for both
+  swings is always wrong at one end. `linger` and `side` give the second swing its own (`sh/stage.py`, `sh/two.py`). Only Measured Three uses it.
+- **Test the test.** Before trusting that something is not in the recordings, run the same method where the answer is known (`sh/control2.py`).
 - **Match loudness before comparing by ear** (`loud.py`, ITU-R BS.1770). The louder one always seems more open.
 - **Keep four significant digits in the resonances.** Rounding to four decimals removed the bass.
 
@@ -79,7 +89,7 @@ Simulation runs at 192 kHz and comes out at 48 kHz.
 ```sh
 cmake -S . -B build && cmake --build build --config Release
 build/Release/strings --test     # must end with "All checks passed."
-bash analysis/check.sh           # builds apart, runs the tests, compares the demos with version 1.4.0
+bash analysis/check.sh           # builds apart, runs the tests, compares the demos with version 1.5.0
 ```
 
 When only a new guitar was added, the demos of the others must stay byte-identical.
@@ -92,7 +102,7 @@ They need Python 3.9 or later and `analysis/requirements.txt`.
 
 | File | What it does |
 |---|---|
-| `check.sh`, `ref/` | All checks, and the demos of 1.4.0 as reference |
+| `check.sh`, `ref/` | All checks, and the demos of 1.5.0 as reference |
 | `chk/check.cpp` | Renders every string and fret of one guitar: `check <index> <strength> <file>` |
 | `an/analyse.py` | Shared tools: onset, harmonics, envelopes, fades |
 | `an/guit.py`, `an/steel1.py` | Load Meta's notes; measure one string into `gt/` |
@@ -104,6 +114,8 @@ They need Python 3.9 or later and `analysis/requirements.txt`.
 | `ac.py`, `body_in.py`, `drain_in.py` | Examples of writing the numbers into `strings.cpp`. Already applied: do not run them again |
 | `ny/` | The nylon guitar, run from there: `meas.py`, `fades3.py`, `wood2.py`, `direct.py`, `modes2.py`, `render.sh`, `cmpny.py`, `listen_ny.py`; `att.py`, `ear.py` and `dull.py` look at the attack and the highs. The numbers in use are in `gt/final.pkl` and `gt/modes_12.pkl`: running `final2.py` or `modes2.py` again overwrites them |
 | `nylon_in.py` | Writes the nylon numbers into `strings.cpp`; can be run again: `nylon_in.py 12 2000` |
+| `sh/` | The still hand on the Stratocaster, run from there: `control2.py`, `groups.py` (is there a place?), `soft.py`, `joint.py` (first fit), `decayfit.py`, `final.py`, `sustain.py` (second fit, in `gt/v3.pkl`; running `sustain.py` again overwrites it, and the 1st string's `t60` was set to 5.5 by hand), `two.py v3 v4`, `pick4.py`, `final4.py` (third fit, in `gt/v4.pkl`), `punch.py` (attack by band), `open.py` (highs and tail by band), `build.sh`, `cmp.py`, `listen_sh.py` |
+| `still_in.py` | Writes it into `strings.cpp`: `still_in.py v4 -6.88 -7.28 -7.17 -4.99 -5.23` |
 | `levels.cpp`, `shot.py` | Draw the screen into a picture, for `media/screenshot.png` |
 | `steel/`, `nylon/`, `audio/` | The downloaded recordings |
 | `venv/` | Python with the packages of `requirements.txt` |
@@ -114,8 +126,8 @@ They need Python 3.9 or later and `analysis/requirements.txt`.
 
 In the suggested order. The user has not chosen yet.
 
-1. **A picking hand that stays put on the electrics.** Try it on Measured Three first, refit its pick and
-   check the unseen notes. It changes how existing guitars sound, so the user must hear it first.
+1. **The still hand and the two-stage fade on the other electrics.** Done on Measured Three. The others have no recordings to fit to,
+   and it changes how they sound, so the user must hear it first.
 2. **Gibson SG**, from [EG-IPT](https://zenodo.org/records/15205644) (CC BY 4.0, three pickup positions).
    The download is 24 GB: ask first.
 3. **Martin HD-28**, from the [Discord SFZ GM Bank](https://github.com/sfzinstruments/Discord-SFZ-GM-Bank).
@@ -128,6 +140,7 @@ No suitable recordings of a Telecaster, a Les Paul or an Ibanez were found.
 - Measured Nylon: string 1 is the least faithful (7.1 dB), and its low thump is too strong on the first frets.
 - Measured Acoustic: strings 1 and 2 are the least faithful (7.3 and 6.9 dB); some notes near 175 and
   233 Hz ring a little too long; the knock of the pluck on the wood fades too soon, mostly in the bass.
+- Measured Three: the neck pickup is still about 3 dB short above 600 Hz at the attack.
 - One string does not make the others ring. No slides or amplifier feedback.
 - Linux and macOS were never tested.
 
