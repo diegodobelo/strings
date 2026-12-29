@@ -222,6 +222,7 @@ struct StringSpec {
     double mid = 0;                                                  // extra loss above 900 Hz, in dB per second
     double bright = 1;                                               // of the pluck: more than 1 is brighter
     double dull = 0;                                                 // how fast that falls up the neck: 1 = by half in 12 frets
+    double wear = 0;                                                 // the higher the finger, the faster every pitch fades: 1 = twice as fast at the 12th fret
 };
 
 // How the palm resting on the bridge damps a string: it keeps the lows and takes the highs. Units as in StringSpec.
@@ -266,17 +267,18 @@ struct String {
         muted = mute; at = to = fret;
         const double f = spec.freq * std::pow(2, fret / 12.0), B = spec.stiffness * std::pow(2, fret / 6.0);
         const bool palm = mute == PALM;
-        const double t = palm ? std::min(spec.t60, PALM_LOSS.t60) : 0.08 * std::pow(spec.t60 / 0.08, mute);
-        const double hi = palm ? std::min(spec.t60hi, PALM_LOSS.t60hi) : 0.035 * std::pow(spec.t60hi / 0.035, mute);
-        const double mid = palm ? std::max(spec.mid, PALM_LOSS.mid) : spec.mid;
+        const double worn = 1 + spec.wear * fret * fret / 144, t60 = spec.t60 / worn, t60hi = spec.t60hi / worn, loss = spec.mid * worn;
+        const double t = palm ? std::min(t60, PALM_LOSS.t60) : 0.08 * std::pow(t60 / 0.08, mute);
+        const double hi = palm ? std::min(t60hi, PALM_LOSS.t60hi) : 0.035 * std::pow(t60hi / 0.035, mute);
+        const double mid = palm ? std::max(loss, PALM_LOSS.mid) : loss;
         period = SR / f; settle.set(f / 3);
         vert.tune(f * 1.0001, B, t, hi, mid);
         const double taken = std::min(sympathy, (1 - vert.gain) / 2);  // the bridge takes part of what the string loses, never more
         give = std::sqrt(taken); vert.gain /= 1 - taken;              // t60 already counts it
         const double more = linger > 0 ? std::pow(linger, mute) : 0;  // a damped string stops both ways
         if (palm) horiz.tune(f * 0.9998, B, t, hi, mid);
-        else if (more > 0) horiz.tune(f * 0.9998, B, t * more, hi * more, spec.mid / more);
-        else horiz.tune(f * 0.9998, B, t * 1.8, hi * 1.3, spec.mid);
+        else if (more > 0) horiz.tune(f * 0.9998, B, t * more, hi * more, mid / more);
+        else horiz.tune(f * 0.9998, B, t * 1.8, hi * 1.3, mid);
     }
     // The finger pushes the string sideways. That tightens it, so vibrato only goes up too.
     void finger() {
@@ -461,14 +463,14 @@ static const std::vector<Guitar>& guitars() {
          {193.3, 11.6, 40}},
         // Numbers fitted to Meta Nylon Guitar (CC0), from the same place. No recordings here either.
         {"Measured Nylon", "Fitted to recordings of a real nylon-string guitar", true,
-         {{ 82.41, 1.82e-5, 7.7, 0.40, 5.8, 0.36}, {110.00, 1.35e-5, 6.6, 0.57, 1.6, 0.51}, {146.83, 1.49e-5, 7.5, 0.72, 5.9, 0.36},
-          {196.00, 1.50e-4, 10.0, 0.33, 37.5, 0.30}, {246.94, 7.42e-5, 6.8, 0.48, 21.4, 0.42}, {329.63, 4.97e-5, 3.2, 0.80, 30.0, 0.71, 1.5}},
+         {{ 82.41, 1.82e-5, 9.0, 0.81, 10.9, 0.36, 0, 0.45}, {110.00, 1.35e-5, 11.5, 1.24, 10.2, 0.51, 0, 0.49}, {146.83, 1.49e-5, 11.0, 2.02, 8.7, 0.36, 0, 0.55},
+          {196.00, 1.50e-4, 10.9, 0.37, 24.6, 0.30, 0, 0.50}, {246.94, 7.42e-5, 7.0, 0.53, 18.1, 0.42, 0, 0.37}, {329.63, 4.97e-5, 4.9, 0.85, 18.1, 0.71, 1.5, 0.35}},
          0.235, {}, {{"none", {}, 0, 0}}, 0, true,
          {{95.0, 38.61, -0.5327, 0.5329}, {159.3, 7.42, -0.1813, 0.1581}, {191.1, 23.12, 1.348, -1.358},
           {316.4, 9.95, 1.051, -1.019}, {407.6, 41.93, 0.2745, -0.2674}, {508.1, 7.03, 0.6295, -0.5572},
           {1256.7, 4.43, 1.615, -1.572}, {1760.6, 2.15, -1.218, 0.7571}, {3190.6, 2.99, 2.892, -3.663},
           {4838.7, 2.62, -4.998, -2.565}, {7087.7, 0.80, -185.3, 222.1}, {9286.3, 0.80, 390.7, -382.3}},
-         {188.6, 11.2, 133}, 0.052, 0.12, 0.0079},
+         {188.6, 11.2, 133}, 0.052, 0.12, 0.0079, 0.7},
         // Numbers fitted to EG-IPT: https://zenodo.org/records/15205644 (CC BY 4.0). It holds none of the recordings.
         {"Measured Horns", "Fitted to recordings of a real Gibson SG Standard", false,
          {{ 82.41, 1.55e-04, 9.0, 8.00, 50, 0.13}, {110.00, 8.00e-05, 9.0, 0.30, 10, 0.19}, {146.83, 6.50e-05, 6.0, 0.30, 10, 0.42},
@@ -1460,7 +1462,7 @@ static Score rumores() {
     std::vector<int> bars; for (int b = 1; b <= 97; ++b) bars.push_back(b);
     for (int b = 2; b <= 71; ++b) bars.push_back(b);                 // the dance comes back whole
     auto digit = [](char c) { return c <= '9' ? c - '0' : c - 'a' + 10; };
-    Score s; double t = 0.1; int sung = -1; bool sounds[6] = {};
+    Score s; double t = 0.1; int sung = -1, led = -1, ledPitch = 0; bool sounds[6] = {};
     for (size_t n = 0; n < bars.size(); ++n) {
         const int b = bars[n]; const bool chord = b == 70 || b == 71, last = n + 1 == bars.size();
         const bool song = (b >= 26 && b <= 31) || (b >= 44 && b <= 57), middle = b >= 72, free = b >= 95 || (b >= 72 && b <= 74);
@@ -1487,6 +1489,10 @@ static Score rumores() {
                 const char mark = word[j]; const int str = word[j + 1] - '0', fret = digit(word[j + 2]); const bool tune = mark == '!' || mark == '~';
                 const double late = when + k++ * (b == 71 ? 0.09 : 0.008), hard = tune ? 0.62 : mark == '.' ? 0.44 : at == 0 ? 0.38 : 0.26;
                 if (tune && sung >= 0 && sung != str && sounds[sung]) { s.push_back({late + 0.03, sung, 0, 0, 0, false}); sounds[sung] = false; }
+                if (mark == '.') {                                   // the dance goes by step to another string: the last note stops
+                    if (led >= 0 && led != str && sounds[led] && std::abs(OPEN[str] + fret - ledPitch) <= 2) { s.push_back({late + 0.02, led, 0, 0, 0, false}); sounds[led] = false; }
+                    led = str; ledPitch = OPEN[str] + fret;
+                }
                 s.push_back({late, str, fret, std::min(0.9, hard * level), 1, true}); sounds[str] = true;
                 if (mark == '~') {                                   // the turn: up to the next note of the scale and back
                     const int up = b < 95 ? fret + 1 : fret + 2;
@@ -1978,7 +1984,7 @@ int main(int argc, char** argv) {
     if (argc < 2) return runLive();
     const std::string arg = argv[1];
     if (arg == "--test") return selfTest();
-    if (arg == "--version") { std::puts("strings 1.11.0"); return 0; }
+    if (arg == "--version") { std::puts("strings 1.12.0"); return 0; }
     if (arg == "--list") { int n = 0; for (const Guitar& g : guitars()) std::printf("%2d  %-18s %s\n", ++n, g.name, g.about); return 0; }
     if (arg.empty() || arg[0] == '-') {
         std::puts("strings            play live with the keyboard\n"

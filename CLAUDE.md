@@ -13,14 +13,14 @@ no third-party libraries. Everything is in `strings.cpp`. It grew out of
 parameters from them, simulate the same notes and compare. Nobody on the project has an instrument
 to record, so the recordings must be public and their licence must allow this use.
 
-**State:** version 1.11.0 is published at https://github.com/diegodobelo/strings, with eleven guitars.
+**State:** version 1.12.0 is published at https://github.com/diegodobelo/strings, with eleven guitars.
 Four were fitted to recordings:
 
 | Guitar | Recordings | Average difference on unseen notes |
 |---|---|---|
 | Measured Three (Stratocaster) | [EGFxSet](https://zenodo.org/records/7044411), CC BY 4.0, credit required | 4.5 dB (5.2 for its version in 1.4.0; 6.8 for Single-coil Three, by an older measure) |
 | Measured Acoustic | [Meta Steel Guitar](https://github.com/facebookincubator/Meta-open-sound), CC0 | 6.2 dB (9.8 for Acoustic) |
-| Measured Nylon | Meta Nylon Guitar, same place, CC0 | 5.4 dB (11.7 for Measured Acoustic; 7.3 between two real takes) |
+| Measured Nylon | Meta Nylon Guitar, same place, CC0 | 5.1 dB (11.7 for Measured Acoustic; 7.3 between two real takes) |
 | Measured Horns (2005 Gibson SG Standard) | [EG-IPT](https://zenodo.org/records/15205644), direct signal, CC BY 4.0, credit required | 4.0 dB (7.7 for Humbucker Classic) |
 
 Measured Three was fitted again in 1.5.0, with a hand that stays put and a string that fades in two stages: closer in 142 of 180
@@ -43,11 +43,15 @@ Since 1.10.0 there are two pieces for the nylon guitar on the key `/`: Greenslee
 and Carcassi's study op. 60 no. 3 (notes from a public-domain Mutopia score); the user approved both. The user found Measured Nylon too quiet: the live volume of the
 acoustics now follows the mean level of a chord, not its peak, which gave the nylon 5 dB. Against the recordings, our low G was 10 dB too loud, because the
 resonance of the air sat exactly on it: it moved from 98.1 to 95.0 Hz (`ny/boom.py`, `ny/airfit.py`), with the same error on unseen notes (5.3 dB).
-`nylon_in.py` still writes 98.1.
+`nylon_in.py` still writes 98.1, and knows nothing of `wear` and `mark`: do not run it again.
 
 Since 1.11.0 Albeniz's Rumores de la Caleta (public-domain Mutopia piano score) is the third piece on `/`, arranged for guitar here
 (`rumores()`, `CALETA`, 3 min 54 s). The sung bars and the call at bar 72 are an octave lower: at the 17th fret the nylon was 15 dB too quiet. Bar 5 follows
 bar 101, because the score seems to have a slip there. The user heard it and asked to publish it.
+
+Since 1.12.0 Measured Nylon fades faster up the neck (`wear`) and the place of the finger only weakens
+harmonics (`mark` 0.7). Error on unseen notes 5.32 to 5.13 dB, on fitted ones 5.49 to 5.03. The user compared both with the real one and found the new one closer.
+In `rumores()` the last note of the dance now stops when the next one is a step away on another string.
 
 The guitars were measured in different ways, so do not compare them with each other.
 
@@ -107,6 +111,9 @@ Simulation runs at 192 kHz and comes out at 48 kHz.
   hammer-ons. Pull-offs vary a lot from note to note (-10 to +1 dB): 2.1 dB fitted and about 3 unseen, no better there than changing the length alone (2.7), and the loss was set by hand between the two.
 - **A finger on a harmonic is an average of the string with itself one node later** (`touch` in `Loop`, `sg/harmfit.py`, 2.9 dB, all 18 notes used in the fit). The other
   vibrations end up 50 to 60 dB lower, as in the recordings. Over frets 7 and 5 ours fade faster after 1 s (18 dB against 10).
+- **A nylon string fades faster the higher the finger is** (`wear`, `ny/why.py`, `ny/wear.py`): every string asks for it, up to twice as fast at the high frets,
+  in the takes with the finger and with a pick. After 1 s the 1st string is now within 2 dB of the real one below fret 7 (it was 9 dB short).
+- **The high frets are quieter on the real nylon too**, with a finger. With a pick they are not, so that part is the player, not the wood: the level was left alone.
 - **Test the test.** Before trusting that something is not in the recordings, run the same method where the answer is known (`sh/control2.py`).
 - **Match loudness before comparing by ear** (`loud.py`, ITU-R BS.1770). The louder one always seems more open.
 - **Keep four significant digits in the resonances.** Rounding to four decimals removed the bass.
@@ -128,7 +135,7 @@ Simulation runs at 192 kHz and comes out at 48 kHz.
 ```sh
 cmake -S . -B build && cmake --build build --config Release
 build/Release/strings --test     # must end with "All checks passed."
-bash analysis/check.sh           # builds apart, runs the tests, compares the demos with version 1.11.0
+bash analysis/check.sh           # builds apart, runs the tests, compares the demos with version 1.12.0
 ```
 
 When only a new guitar was added, the demos of the others must stay byte-identical.
@@ -141,7 +148,7 @@ They need Python 3.9 or later and `analysis/requirements.txt`.
 
 | File | What it does |
 |---|---|
-| `check.sh`, `ref/` | All checks, and the demos of 1.11.0 as reference |
+| `check.sh`, `ref/` | All checks, and the demos of 1.12.0 as reference |
 | `chk/check.cpp` | Renders every string and fret of one guitar: `check <index> <strength> <file>` |
 | `an/analyse.py` | Shared tools: onset, harmonics, envelopes, fades |
 | `an/guit.py`, `an/steel1.py` | Load Meta's notes; measure one string into `gt/` |
@@ -151,10 +158,10 @@ They need Python 3.9 or later and `analysis/requirements.txt`.
 | `an/listen_ac2.py`, `an/loud.py` | Files to listen to; perceived loudness |
 | `an/strat.py`, `an/fitst.py`, `an/coil.py`, `an/bright.py` | The Stratocaster fit |
 | `ac.py`, `body_in.py`, `drain_in.py` | Examples of writing the numbers into `strings.cpp`. Already applied: do not run them again |
-| `ny/` | The nylon guitar, run from there: `meas.py`, `fades3.py`, `wood2.py`, `direct.py`, `modes2.py`, `render.sh`, `cmpny.py`, `listen_ny.py`; `att.py`, `ear.py` and `dull.py` look at the attack and the highs. The numbers in use are in `gt/final.pkl` and `gt/modes_12.pkl`: running `final2.py` or `modes2.py` again overwrites them |
+| `ny/` | The nylon guitar, run from there: `meas.py`, `fades3.py`, `wood2.py`, `direct.py`, `modes2.py`, `render.sh`, `cmpny.py`, `listen_ny.py`; `att.py`, `ear.py` and `dull.py` look at the attack and the highs; `why.py`, `wear.py`, `try.py` (scores any set of numbers), `scan3.py`, `joint3.py`, `tail.py`, `final3.py`, `listen_ny2.py 28` are the fit of `wear` and `mark`. The numbers in use are in `gt/final.pkl` and `gt/modes_12.pkl`: running `final2.py` or `modes2.py` again overwrites them |
 | `carcassi/` | `s3.ly` and `s3.mid` (Mutopia), `midi.py`, `finger.py` (chooses strings and frets, writes `tab.txt`) |
 | `albeniz/` | `r.ly` and `r.mid` (Mutopia), `bars.py`, `arrange.py` (the arrangement and the fingering, writes `tab.txt`), `check.py` (against the MIDI), `look.py`; `alb_in.py` is already applied |
-| `nylon_in.py` | Writes the nylon numbers into `strings.cpp`; can be run again: `nylon_in.py 12 2000` |
+| `nylon_in.py` | Writes the nylon numbers into `strings.cpp`. Out of date: do not run it again |
 | `sh/` | The still hand on the Stratocaster, run from there: `control2.py`, `groups.py` (is there a place?), `soft.py`, `joint.py` (first fit), `decayfit.py`, `final.py`, `sustain.py` (second fit, in `gt/v3.pkl`; running `sustain.py` again overwrites it, and the 1st string's `t60` was set to 5.5 by hand), `two.py v3 v4`, `pick4.py`, `final4.py` (third fit, in `gt/v4.pkl`), `punch.py` (attack by band), `open.py` (highs and tail by band), `build.sh`, `cmp.py`, `listen_sh.py` |
 | `still_in.py` | Writes it into `strings.cpp`: `still_in.py v4 -6.88 -7.28 -7.17 -4.99 -5.23` |
 | `sg/` | The Gibson SG, run from there: `remote.py`, `index.py`, `fetch.py` (only the 414 plain direct notes, 0.84 GB of 24), `sgload.py`, `survey.py`, `fades.py`, `tone.py` (is there a place?), `where.py`, `final.py 7 .014` (the fit, in `gt/final.014.pkl`), `build.sh`, `cmpsg.py new hum`, `listen_sg.py 19 new 2.8`; `raw/ampli.cpp` plays a recording through the program's amplifier |
@@ -181,7 +188,7 @@ No suitable recordings of a Telecaster, a Les Paul or an Ibanez were found.
 
 ### Known gaps
 
-- Measured Nylon: string 1 is the least faithful (7.1 dB), and its low thump is too strong on the first frets.
+- Measured Nylon: string 1 is the least faithful (6.7 dB), and its low thump is too strong on the first frets.
 - Measured Acoustic: strings 1 and 2 are the least faithful (7.3 and 6.9 dB); some notes near 175 and
   233 Hz ring a little too long; the knock of the pluck on the wood fades too soon, mostly in the bass.
 - Measured Horns: on the real one the low E is about 3 dB louder than here and the D and G strings quieter; there is no level per string yet.
