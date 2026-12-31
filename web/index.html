@@ -28,7 +28,11 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 #vib{touch-action:none}
 #pos{text-align:center;font-size:14px;color:var(--soft)}
 #chords{grid-template-columns:repeat(8,minmax(0,1fr));gap:5px}#chords button{font-weight:700;font-size:18px;touch-action:none}
-#msg{margin:0;font-size:14px;color:var(--soft);min-height:17px;text-align:center}
+#foot{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}#foot button{padding:0 14px;font-size:15px}
+#msg{margin:0;font-size:14px;color:var(--soft)}
+dialog{width:min(92vw,400px);max-height:92vh;overflow:auto;border:0;border-radius:14px;padding:16px;background:var(--deep);color:var(--ink)}dialog::backdrop{background:#1b0508c0}
+dialog h2{margin:0 0 8px;font-size:22px}dialog p{margin:0 0 10px;line-height:1.35}dialog button{background:var(--bg);margin-bottom:8px}
+#report{white-space:pre-line;font-size:15px;color:var(--soft)}
 #cover{position:absolute;inset:0;border-radius:10px;background:#3b0910e8;display:grid;place-content:center;justify-items:center;gap:14px;padding:18px;text-align:center}
 #cover[hidden]{display:none}
 #cover p{margin:0;max-width:30ch;font-size:17px;line-height:1.4}
@@ -56,8 +60,13 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
   <div id="cover"><p>Toque nas casas. Arraste para cima ou para baixo para deslizar, e para o lado para fazer bend.</p><button id="go" disabled>Carregando</button><p>Tire o iPhone do modo silencioso.</p></div>
 </div>
 <div class="row" id="chords"></div>
-<p id="msg" role="status">Passe o dedo na faixa clara para dedilhar o acorde</p>
+<div id="foot"><p id="msg" role="status">Passe o dedo na faixa clara para dedilhar o acorde</p><button id="help">Sem som?</button></div>
 </main>
+<dialog id="check"><h2>Sem som?</h2>
+<p>Toque nos três botões e veja quais fazem barulho.</p>
+<button id="t1">1. Bipe simples</button><button id="t2">2. Bipe por arquivo</button><button id="t3">3. Ligar a saída alternativa e tocar</button>
+<p id="report"></p>
+<button id="shut">Voltar a tocar</button></dialog>
 <script src="engine.js"></script>
 <script>
 {
@@ -97,16 +106,47 @@ function heard(m) {
   if ('music' in m) { clearTimeout(endTimer); endTimer = setTimeout(musicOver, m.music * 1000); }
   if ('load' in m && !playing) say(`Som ligado, usando ${Math.round(m.load * 100)}% de um núcleo do processador`);
 }
+// ---- iPhone: getting past silent mode, and finding out what is wrong ---------
+function wav(hz, seconds) {                                 // a small sound file; hz 0 is silence
+  const n = Math.round(22050 * seconds), d = new DataView(new ArrayBuffer(44 + 2 * n)), w = (at, s) => { for (let i = 0; i < s.length; ++i) d.setUint8(at + i, s.charCodeAt(i)); };
+  w(0, 'RIFF'); d.setUint32(4, 36 + 2 * n, true); w(8, 'WAVEfmt '); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true);
+  d.setUint32(24, 22050, true); d.setUint32(28, 44100, true); d.setUint16(32, 2, true); d.setUint16(34, 16, true); w(36, 'data'); d.setUint32(40, 2 * n, true);
+  for (let i = 0; i < n; ++i) d.setInt16(44 + 2 * i, hz ? 9000 * Math.sin(2 * Math.PI * hz * i / 22050) * Math.min(1, (n - i) / 2000) : 0, true);
+  return URL.createObjectURL(new Blob([d.buffer], { type: 'audio/wav' }));
+}
+const hush = new Audio(), beep = new Audio(), other = new Audio(), facts = { path: '-', hush: '-', session: '-', error: '' };
+for (const a of [hush, beep, other]) a.setAttribute('playsinline', '');
+// While a sound file plays, even a silent one, iPhone treats the page as a music player and silent mode does not mute it. Call from a tap.
+function wake() {
+  try { navigator.audioSession.type = 'playback'; facts.session = navigator.audioSession.type; } catch { facts.session = 'não há'; }
+  if (!hush.src) { hush.loop = true; hush.src = wav(0, 2); }
+  if (hush.paused) hush.play().then(() => facts.hush = 'tocando', e => facts.hush = e.name);
+  if (ctx && ctx.state !== 'running') ctx.resume().catch(e => facts.error = e.name);
+}
+const within = (p, ms, what) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(what + ' não respondeu')), ms))]);
+let master, meter, peak = 0;
+function report() {
+  if (!$('check').open) return;
+  if (meter) { const x = new Float32Array(2048); meter.getFloatTimeDomainData(x); peak = Math.max(peak * .9, ...x.map(Math.abs)); }
+  $('report').textContent = `Áudio: ${ctx ? ctx.state : 'desligado'}, ${ctx ? ctx.sampleRate + ' Hz, relógio ' + ctx.currentTime.toFixed(1) + ' s' : ''}
+Motor: ${facts.path}${stream ? ', saída alternativa' : ''}, nível ${peak.toFixed(3)}
+Modo de música: ${facts.hush}, sessão ${facts.session}
+Erro: ${facts.error || 'nenhum'}`;
+  setTimeout(report, 200);
+}
 async function worklet() {
-  const code = (await Promise.all(['engine.js', 'worklet.js'].map(f => fetch(f).then(r => { if (!r.ok) throw new Error(f); return r.text(); })))).join('\n');
-  const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
-  try { await ctx.audioWorklet.addModule(url); } catch { await ctx.audioWorklet.addModule('data:text/javascript;charset=utf-8,' + encodeURIComponent(code)); }
+  const add = (url, what) => within(ctx.audioWorklet.addModule(url), 3000, what);
+  try { await add('engine.js', 'engine.js'); await add('worklet.js', 'worklet.js'); }
+  catch {                                                  // where the page's own files are refused, a copy may do
+    const code = (await Promise.all(['engine.js', 'worklet.js'].map(f => fetch(f).then(r => r.text())))).join('\n');
+    await add(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })), 'blob');
+  }
   const node = new AudioWorkletNode(ctx, 'strings', { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { bytes } });
   await new Promise((ok, no) => {
     setTimeout(() => no(new Error('tempo')), 4000); node.onprocessorerror = () => no(new Error('processador'));
     node.port.onmessage = m => { if (m.data.ready) ok(); else heard(m.data); };
   });
-  node.connect(ctx.destination); send = (...a) => node.port.postMessage(a);
+  node.connect(master); facts.path = 'separado'; send = (...a) => node.port.postMessage(a);
 }
 // For browsers that refuse the audio thread: the same engine in the page, a little later to answer.
 function plain() {
@@ -116,23 +156,24 @@ function plain() {
     busy += performance.now() - t; heard({ state: own.state() });
     if (++n === 94) { heard({ load: busy / (94 * 1024 / 48) }); n = busy = 0; }
   };
-  node.connect(ctx.destination); window.keep = node;
+  node.connect(master); window.keep = node; facts.path = 'na página';
   send = (f, ...a) => { const v = own.e[f](...a); if (f === 'music') heard({ music: v }); };
 }
 async function start() {
   if (starting) return; starting = true; $('go').textContent = 'Ligando';
   try {
     if (!ctx) {
-      try { navigator.audioSession.type = 'playback'; } catch {}
+      wake();
       ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 48000, latencyHint: 'interactive' });
       const awake = ctx.resume();                          // inside the tap, or iPhone refuses
+      master = ctx.createGain(); meter = ctx.createAnalyser(); master.connect(ctx.destination); master.connect(meter);
       ctx.onstatechange = () => { if (ctx.state !== 'running' && !starting) cover('Continuar'); };
-      try { await worklet(); } catch (e) { console.warn('worklet:', e); plain(); }
-      plug(); await awake;
+      try { await worklet(); } catch (e) { console.warn('worklet:', e); facts.error = e.message; plain(); }
+      plug(); await within(awake, 3000, 'o áudio');
       send('chord', 0, 0);
-    } else await ctx.resume();
+    } else { wake(); await within(ctx.resume(), 3000, 'o áudio'); }
     $('cover').hidden = true;
-  } catch (e) { say('O som não ligou: ' + e.message); cover('Tentar de novo'); }
+  } catch (e) { facts.error = e.message; say('O som não ligou: ' + e.message); cover('Tentar de novo'); }
   starting = false;
 }
 function cover(t) { $('go').textContent = t; $('cover').hidden = false; }
@@ -188,6 +229,20 @@ for (const [n, on] of [['pointerdown', true], ['pointerup', false], ['pointercan
   $('vib').addEventListener(n, () => { vibrato = on; $('vib').classList.toggle('on', on); hands(); });
 $('palm').onclick = () => { palm ^= 1; $('palm').setAttribute('aria-pressed', !!palm); };
 $('stop').onclick = () => { send('silence'); if (playing) musicOver(); };
+for (const n of ['touchend', 'click']) document.addEventListener(n, () => { if (ctx) wake(); }, true);
+document.addEventListener('visibilitychange', () => { if (document.hidden) hush.pause(); });
+$('help').onclick = async () => { if (!ctx) start(); $('check').showModal(); report(); };
+$('shut').onclick = () => $('check').close();
+$('t1').onclick = () => { if (!ctx) return; const o = ctx.createOscillator(), v = ctx.createGain(); v.gain.value = .25; o.frequency.value = 660; o.connect(v).connect(ctx.destination); o.start(); o.stop(ctx.currentTime + .6); };
+$('t2').onclick = () => { beep.src ||= wav(880, .6); beep.currentTime = 0; beep.play().catch(e => facts.error = 'arquivo: ' + e.name); };
+let stream = null;
+$('t3').onclick = () => {                                    // the guitar as a stream in an audio element; again to go back
+  if (!ctx) return;
+  if (stream) { master.disconnect(stream); master.connect(ctx.destination); other.pause(); other.srcObject = stream = null; }
+  else { stream = ctx.createMediaStreamDestination(); master.disconnect(ctx.destination); master.connect(stream); other.srcObject = stream.stream; other.play().catch(e => facts.error = 'alternativa: ' + e.name); }
+  $('t3').textContent = stream ? '3. Desligar a saída alternativa' : '3. Ligar a saída alternativa e tocar';
+  send('chord', 0, 0);
+};
 $('go').onclick = start; $('guitar').onchange = newGuitar; $('pickup').onchange = $('amp').onchange = plug; $('way').onchange = showPos;
 $('piece').onchange = async () => {
   if ($('piece').value === '') return halt();

@@ -1,4 +1,4 @@
-// The audio thread. The page puts engine.js in front of this file.
+// The audio thread. The page loads engine.js first.
 registerProcessor('strings', class extends AudioWorkletProcessor {
   constructor(o) {
     super();

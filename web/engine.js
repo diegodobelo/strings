@@ -1,4 +1,4 @@
-// Starts strings.wasm without any library. Used by the page and by the audio thread (worklet.js is this file and its own code together).
+// Starts strings.wasm without any library. Loaded by the page and, before worklet.js, by the audio thread.
 function startEngine(bytes) {
   const module = new WebAssembly.Module(bytes), imports = {};
   for (const i of WebAssembly.Module.imports(module)) (imports[i.module] ||= {})[i.name] = () => 0;   // clocks and files: never needed
@@ -19,3 +19,4 @@ function startEngine(bytes) {
     state() { const s = []; for (let i = 0; i < 6; ++i) s.push(e.fretOf(i), e.levelOf(i)); return s; },
   };
 }
+globalThis.startEngine = startEngine;                       // the audio thread keeps each file's names apart
