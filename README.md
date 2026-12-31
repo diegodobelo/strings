@@ -14,6 +14,12 @@ If Windows says it protected your PC, choose "More info", then "Run anyway": the
 
 On Linux and macOS, build it yourself.
 
+## Play in the browser
+
+<https://diegodobelo.github.io/strings/> plays the same guitars on a phone, by touch (in Portuguese): tap a fret for a
+note, swipe across the strings to strum the chosen chord, drag along a string to slide. The page is in [web](web), and
+`web/build.sh` builds it with [Emscripten](https://emscripten.org).
+
 ## Build and run
 
 ```sh
