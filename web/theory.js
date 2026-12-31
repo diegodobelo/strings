@@ -5,10 +5,15 @@ const TONICS = {                                           // the usual name of 
 };
 const MODES = {
   ionian: [0, 2, 4, 5, 7, 9, 11], dorian: [0, 2, 3, 5, 7, 9, 10], phrygian: [0, 1, 3, 5, 7, 8, 10], lydian: [0, 2, 4, 6, 7, 9, 11],
-  mixolydian: [0, 2, 4, 5, 7, 9, 10], aeolian: [0, 2, 3, 5, 7, 8, 10],
+  mixolydian: [0, 2, 4, 5, 7, 9, 10], aeolian: [0, 2, 3, 5, 7, 8, 10], harmonic: [0, 2, 3, 5, 7, 8, 11], melodic: [0, 2, 3, 5, 7, 9, 11],
 };
-const BORROW = { major: ['aeolian', 'dorian', 'mixolydian', 'lydian', 'phrygian'], minor: ['ionian', 'dorian', 'phrygian'] };
-const ROLES = { major: 'TSTSDTD', minor: 'TSTSDSS' };      // tonic, subdominant, dominant
+const KEYS = {                                             // the scale; what each degree does: tonic, subdominant, dominant; which degree can stand in for which
+  major: { scale: 'ionian', roles: 'TSTSDTD', swaps: [[2, 0], [5, 0], [1, 3], [6, 4]], borrow: ['aeolian', 'dorian', 'mixolydian', 'lydian', 'phrygian'] },
+  minor: { scale: 'aeolian', roles: 'TSTSDSS', swaps: [[2, 0], [1, 3], [5, 3], [6, 3]], borrow: ['ionian', 'dorian', 'phrygian'] },
+  harmonic: { scale: 'harmonic', roles: 'TSTSDSD', swaps: [[2, 0], [1, 3], [5, 3], [6, 4]], borrow: ['aeolian', 'ionian', 'dorian', 'phrygian'] },
+  melodic: { scale: 'melodic', roles: 'TSTSDTD', swaps: [[2, 0], [5, 0], [1, 3], [6, 4]], borrow: ['aeolian', 'ionian', 'dorian', 'phrygian'] },
+};
+const tonicsOf = mode => TONICS[mode === 'major' ? 'major' : 'minor'];
 const NUMERALS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
 
 // The note at a place of the key. Two sharps or flats are right on paper but nobody wants to read them on a chord.
@@ -25,32 +30,30 @@ function numeral(step, tone, kind, classic) {
   const off = (tone - MODES.ionian[step] + 18) % 12 - 6, sign = off < 0 ? 'b' : off > 0 ? '#' : '';
   if (!classic) return sign + NUMERALS[step] + kind;       // IIm7, as Brazilian books write it
   const small = KINDS[kind][0][1] === 3;                   // ii7
-  return sign + (small ? NUMERALS[step].toLowerCase() : NUMERALS[step]) + ({ m: '', m7: '7', dim: '°', m7b5: 'ø7', dim7: '°7' }[kind] ?? kind);
+  return sign + (small ? NUMERALS[step].toLowerCase() : NUMERALS[step]) + ({ m: '', m7: '7', dim: '°', m7b5: 'ø7', dim7: '°7', aug: '+', 'maj7#5': '+maj7' }[kind] ?? kind);
 }
 // Every chord comes as { name, step, tone, kind } and what the page says under it: role, or instead/toward with the name of another chord.
 function harmony(root, mode, sevenths) {
-  const tonic = TONICS[mode][root], scale = MODES[mode === 'major' ? 'ionian' : 'aeolian'];
+  const tonic = tonicsOf(mode)[root], scale = MODES[KEYS[mode].scale];
   const own = scale.map((t, i) => noteAt(tonic, i, t)), plain = n => own.includes(n) ? n : { Fb: 'E', Cb: 'B' }[n] ?? n;   // E7 and not Fb7, unless the key has an Fb
   const at = (step, tone, kind, more) => ({ step: step % 7, tone: tone % 12, kind, name: plain(noteAt(tonic, step % 7, tone % 12)) + kind, ...more });
   const on = (modeScale, step) => at(step, modeScale[step], kindOn(modeScale, step, sevenths));
-  const degrees = scale.map((_, i) => ({ ...on(scale, i), role: ROLES[mode][i] })), V7 = at(4, 7, '7'), seventh = sevenths ? 'dim7' : 'dim';
-  // In a minor key the leading note comes from the harmonic scale, and the raised sixth from the melodic one.
-  const raised = mode === 'major' ? [] : [at(4, 7, sevenths ? '7' : '', { role: 'D' }), at(6, 11, seventh, { role: 'D' }), at(3, 5, sevenths ? '7' : '', { role: 'S' }), at(1, 2, sevenths ? 'm7' : 'm', { role: 'S' })];
-  const pairs = mode === 'major' ? [[2, 0], [5, 0], [1, 3], [6, 4]] : [[2, 0], [1, 3], [5, 3], [6, 3]];
-  const swaps = pairs.map(([a, b]) => ({ ...degrees[a], role: undefined, instead: degrees[b].name }));
-  if (mode === 'minor') swaps.push({ ...raised[1], role: undefined, instead: V7.name });
+  const degrees = scale.map((_, i) => ({ ...on(scale, i), role: KEYS[mode].roles[i] })), V7 = at(4, 7, '7');
+  const swaps = KEYS[mode].swaps.map(([a, b]) => ({ ...degrees[a], role: undefined, instead: degrees[b].name }));
+  // The natural minor has no leading note: its dominant is borrowed from the harmonic one.
+  if (mode === 'minor') swaps.push({ ...V7, instead: degrees[4].name }, at(6, 11, sevenths ? 'dim7' : 'dim', { instead: V7.name }));
   swaps.push(at(1, 1, '7', { instead: V7.name, label: 'subV7' }));
   const toward = [];
   degrees.forEach((d, i) => {
-    if (!i || KINDS[d.kind][0][2] === 6) return;           // the tonic has its own dominant, and a diminished chord is no place to rest
+    if (!i || KINDS[d.kind][0][2] !== 7) return;           // the tonic has its own dominant, and only a perfect fifth is a place to rest
     const dominant = at(d.step + 4, d.tone + 7, '7', { toward: d.name, target: d });
     toward.push(dominant, at(d.step + 1, d.tone + 1, '7', { instead: dominant.name, target: d, sub: true }));
   });
-  const seen = new Set([...degrees, ...raised].map(c => c.name)), borrowed = [];
-  for (const m of BORROW[mode]) {
+  const seen = new Set(degrees.map(c => c.name)), borrowed = [];
+  for (const m of KEYS[mode].borrow) {
     const chords = MODES[m].map((_, i) => on(MODES[m], i)).filter(c => !seen.has(c.name)); chords.forEach(c => seen.add(c.name));
     if (chords.length) borrowed.push({ mode: m, chords });
   }
   const other = mode === 'major' ? [5, 9] : [2, 3];
-  return { tonic, scale: own, relative: noteAt(tonic, ...other), degrees, raised, swaps, toward, borrowed, V7 };
+  return { tonic, scale: own, relative: noteAt(tonic, ...other), degrees, swaps, toward, borrowed, V7 };
 }

@@ -173,7 +173,7 @@ The same engine as WebAssembly, played by touch at https://diegodobelo.github.io
 | `worklet.js` | The audio thread |
 | `index.html` | The page: drawing, touch, and a sound check behind "Sem som?". The neck stands up or lies down with the screen. The chord dictionary and the chords of a key are other screens of the same page, at `#table` and `#key` |
 | `chords.js` | The chord shapes, their fingers and names, the drawing of a chord box, and the ready-made sets. The page has its own chords, not `CHORDS` |
-| `theory.js` | The chords of a key: degrees, substitutes, secondary dominants and borrowed chords, with the spelling of each note. New files must also go in the `cp` line of `pages.yml` |
+| `theory.js` | The chords of a major key and of the three minor ones (natural, harmonic, melodic): degrees, substitutes, secondary dominants and borrowed chords, with the spelling of each note. New files must also go in the `cp` line of `pages.yml` |
 | `words.js` | Every text in both languages: a new one goes in both |
 
 To try it, run `web/build.sh` and serve the folder: `python3 -m http.server -d web`. Opened as a file it does not load.
