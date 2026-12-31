@@ -6,7 +6,7 @@ this file is for whoever continues the work.
 ## What it is
 
 Acoustic and electric guitars simulated live in the terminal, in C++17, with no audio samples and
-no third-party libraries. Everything is in `strings.cpp`. It grew out of
+no third-party libraries. Everything is in `strings.cpp`, except the browser version, in `web/`. It grew out of
 [Firing Order](https://github.com/Meenic/firing-order), by Meenic, a separate project that must not be changed from here.
 
 **Goal:** more real guitars, electric and acoustic. Take recordings of single notes, work out the
@@ -158,6 +158,30 @@ bash analysis/check.sh           # builds apart, runs the tests, compares the de
 
 When only a new guitar was added, the demos of the others must stay byte-identical.
 
+GitHub runs `--test` on Windows, Linux and macOS on every push (`.github/workflows/test.yml`). It does not compare the demos: only `check.sh` does.
+
+### The browser version, `web/`
+
+The same engine as WebAssembly, played by touch at https://diegodobelo.github.io/strings/. The page is in Portuguese.
+
+| File | What it does |
+|---|---|
+| `web.cpp` | Includes `strings.cpp` as it is and gives JavaScript a few functions. It uses `Stage`, `Rig`, `Hand`, `liveRig()`, `CHORDS` and the pieces: a change to those can break it, and `--test` will not notice, so build it too |
+| `build.sh` | Makes `strings.wasm`, which git ignores. Needs Emscripten (7.0.5 in the workflow) |
+| `engine.js` | Starts `strings.wasm`; loaded by the page and by the audio thread |
+| `worklet.js` | The audio thread |
+| `index.html` | The page: drawing, touch, and a sound check behind "Sem som?" |
+
+To try it, run `web/build.sh` and serve the folder: `python3 -m http.server -d web`. Opened as a file it does not load.
+`.github/workflows/pages.yml` builds and publishes it when `web/` or `strings.cpp` changes on `main`, so **a push to `main` is public at once**.
+
+- **Tiny numbers:** WebAssembly cannot round them to zero, and fading notes took up to 35% of a core instead of about 15%. So `render()` rests after a second of silence.
+- **Levels:** `liveRig()` is too slow for the audio thread. The page works out the gain (`gainOf`) and sends it with `setRig`.
+- **iPhone:** the first version was silent there. It now keeps a silent sound file playing, so that silent mode does not mute the page, and loads the audio thread
+  from its own files, because WebKit refused a copy made in the page. Both changed at once, so which one cured it is not known.
+- **Buttons answer to `pointerdown`:** browsers drop the click that comes right after a swipe.
+- **A swipe strums the chosen chord**, which the user preferred to the fret under the finger. The first string sounds on touch, before a swipe can be told from a tap, and then moves to the chord.
+
 ### The folder `analysis/`
 
 It exists only on the user's computer: git ignores it through `.git/info/exclude`. The scripts are
@@ -220,7 +244,8 @@ No suitable recordings of a Telecaster or a Les Paul were found.
 - Artificial harmonics: single notes are up to 8 dB louder or quieter than the real ones, whose player varies too.
 - Pinch harmonics: the squeal is 4 to 6 dB weaker than the real one from 0.2 to 0.5 s. On strings 1 to 3 of Measured Horns they are 8 to 15 dB quieter than plain notes, because of its dark pickup; 3 to 7 dB on the other electrics (real: 0 to 4).
 - No amplifier feedback.
-- Linux and macOS were never tested.
+- Linux and macOS: GitHub builds the program and runs `--test` there, but nobody has played it live on them.
+- The browser version was heard on one iPhone. Its volume cannot be changed on the page, and only `1` to `8` and `Space` work on a keyboard.
 
 ## Publishing a version
 

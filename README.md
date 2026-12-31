@@ -139,7 +139,7 @@ To add one, copy an entry in `guitars()` in `strings.cpp` and change the numbers
 - Measured Flats: the lowest strings are the least faithful, and the neck pickup was not recorded.
 - Pinch harmonics are too quiet on the high strings of Measured Horns, whose pickup is dark.
 - No amplifier feedback.
-- Only tested on Windows.
+- Live playing was only tried on Windows. On Linux and macOS only the automatic checks were run.
 
 ## Licence
 
