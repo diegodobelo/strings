@@ -1,0 +1,31 @@
+# Builds the program and runs its own checks on the three systems.
+name: Test
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --config Release
+      - name: Run every check
+        run: |
+          program=build/strings
+          if [ -f build/Release/strings.exe ]; then program=build/Release/strings.exe; fi
+          "$program" --version
+          "$program" --test
