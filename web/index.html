@@ -27,20 +27,25 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 #side{grid-area:side;display:flex;flex-direction:column;gap:7px}#side button{flex:1;font-size:15px;min-height:0;touch-action:none}
 #pos{text-align:center;font-size:14px;color:var(--soft)}
 #chords{grid-area:chords;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
-#chords button{font-weight:700;font-size:18px;touch-action:none;overflow:hidden}#chords .tool{font-weight:500;font-size:16px;background:none;box-shadow:inset 0 0 0 2px var(--deep)}
+#chords button{font-weight:700;font-size:18px;touch-action:none;overflow:hidden}#chords .long{font-size:14px}
+#chords .tool{font-weight:500;font-size:14px;padding:0 2px;background:none;box-shadow:inset 0 0 0 2px var(--deep)}
 #chords .tool.on{background:var(--surf);box-shadow:none}
 #foot{grid-area:foot;display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:7px;align-items:center}#foot button{padding:0 12px;font-size:15px}
 /* Never taller than the buttons beside it: a message that wraps must not move the neck under the fingers. */
 #msg{margin:0;font-size:14px;line-height:17px;color:var(--soft);max-height:34px;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 main[hidden],#table[hidden]{display:none}
 #table{--paper:#f4e4cd;--line:#7d5a48;height:100%;overflow-y:auto;background:var(--paper);color:var(--dark);display:flex;flex-direction:column;-webkit-overflow-scrolling:touch}
-#table header{background:var(--bg);color:var(--ink);padding:10px max(10px,calc(50% - 600px));display:grid;grid-template-columns:minmax(0,1fr) minmax(0,160px);gap:10px;align-items:center}
-#table h2{margin:0;font-size:24px;line-height:1.05}#table header select{margin:0}
+#table header{background:var(--bg);color:var(--ink);padding:10px max(10px,calc(50% - 600px));display:grid;grid-template-columns:minmax(0,1fr) minmax(0,150px);gap:10px;align-items:center}
+#tabs{display:flex;gap:4px}#tabs button{width:auto;padding:0 11px;font-size:15px;line-height:1.05}
+#table header select{margin:0}
 #top2{position:sticky;top:0;z-index:1;background:var(--paper);display:flex;gap:6px;padding:8px max(10px,calc(50% - 600px));flex:none}#toneck{flex:none;width:48px;font-size:20px}
-#jump{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+#jump{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}#keybar{flex:1;display:grid;grid-template-columns:minmax(0,3fr) minmax(0,4fr) minmax(0,4fr);gap:6px;max-width:460px}#keybar select{margin:0}#jump[hidden],#keybar[hidden],.sheet[hidden]{display:none}
 #jump button{flex:none;width:auto;min-width:52px;padding:0 14px;background:#e6cfb0;color:var(--dark);font-weight:600}
-#sheet{flex:1 0 auto;width:100%;max-width:1220px;margin:auto;padding:0 10px 16px}
-#sheet h3{margin:18px 0 6px;font-size:20px;color:var(--bg);scroll-margin-top:66px}#sheet section:first-child h3{margin-top:6px}
+.sheet{flex:1 0 auto;width:100%;max-width:1220px;margin:auto;padding:0 10px 16px}
+.sheet h3{margin:22px 0 6px;font-size:20px;color:var(--bg);scroll-margin-top:66px}#sheet section:first-child h3{margin-top:6px}
+.sheet h2{margin:8px 0 2px;font-size:32px;line-height:1.05}.sheet h4{margin:12px 0 2px;font-size:16px;font-weight:600}.sheet p{margin:0 0 6px;font-size:15px;line-height:1.35;color:#5e4033}
+.boxes small{display:block;font-size:13px;font-weight:600;line-height:1.1;color:var(--bg)}.boxes i{display:block;font-style:normal;font-size:13px;font-weight:500;line-height:1.1;min-height:2.2em;color:#5e4033}.boxes .on small,.boxes .on i{color:var(--dark)}.boxes button{align-self:start}
+#takeall{width:auto;padding:0 16px;margin-top:8px}
 .boxes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
 .boxes button{background:none;color:var(--dark);font-weight:700;font-size:18px;padding:6px 2px 4px;border-radius:10px}.boxes button.on{background:var(--surf)}.boxes button:active{background:#e6cfb0}
 .boxes svg{display:block;width:100%;max-width:112px;margin:2px auto 0}
@@ -53,7 +58,7 @@ dialog{width:min(94vw,440px);max-height:94vh;overflow:auto;border:0;border-radiu
 dialog h2{margin:0 0 8px;font-size:22px}dialog p{margin:0 0 10px;line-height:1.35}dialog button,dialog select{background:var(--bg)}
 #check button{margin-bottom:8px}
 #report{white-space:pre-line;font-size:15px;color:var(--soft)}
-.keys{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin-bottom:12px}#kinds{grid-template-columns:repeat(5,minmax(0,1fr))}
+.keys{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin-bottom:12px}#kinds button{font-size:15px}
 #pick label{margin-bottom:12px}
 #pick .two{display:grid;grid-template-columns:1fr 1fr;gap:7px}#pick .ok{background:var(--surf);color:var(--dark);font-weight:700}
 #cover{position:absolute;inset:0;background:#3b0910e8;display:grid;place-content:center;justify-items:center;gap:12px;padding:12px;text-align:center}
@@ -69,7 +74,7 @@ dialog h2{margin:0 0 8px;font-size:22px}dialog p{margin:0 0 10px;line-height:1.3
   #cover p{max-width:54ch;font-size:16px}#cover{gap:8px}
 }
 @media(orientation:landscape) and (min-width:560px) and (max-height:520px){
-  #pick{width:min(96vw,800px);padding:12px}#roots{grid-template-columns:repeat(12,minmax(0,1fr))}#kinds{grid-template-columns:repeat(9,minmax(0,1fr))}
+  #pick{width:min(96vw,800px);padding:12px}#roots{grid-template-columns:repeat(12,minmax(0,1fr))}#kinds{grid-template-columns:repeat(11,minmax(0,1fr))}
 }
 </style>
 </head>
@@ -94,9 +99,11 @@ dialog h2{margin:0 0 8px;font-size:22px}dialog p{margin:0 0 10px;line-height:1.3
 <div id="foot"><p id="msg" role="status"></p><button id="lang" data-a="language">EN</button><button id="help" data-t="nosound">Sem som?</button></div>
 </main>
 <div id="table" hidden>
-  <header><h2 data-t="tabletitle">Tabela de acordes</h2><select id="guitar2" data-a="guitar"></select></header>
-  <div id="top2"><button id="toneck" data-a="toneck">←</button><nav id="jump"></nav></div>
-  <div id="sheet"></div>
+  <header><div id="tabs"><button data-v="table" data-t="dictionary">Dicionário</button><button data-v="key" data-t="keytab">Campo harmônico</button></div><select id="guitar2" data-a="guitar"></select></header>
+  <div id="top2"><button id="toneck" data-a="toneck">←</button><nav id="jump"></nav>
+    <div id="keybar"><select id="tonic" data-a="tonic"></select><select id="mode" data-a="mode"><option value="major" data-t="major2">Maior</option><option value="minor" data-t="minor2">Menor</option></select><button id="sevenths" aria-pressed="false" data-t="sevenths">Com 7ª</button></div></div>
+  <div id="sheet" class="sheet"></div>
+  <div id="keysheet" class="sheet" hidden></div>
   <div id="bar"><p id="heard" role="status"></p><button id="picked" aria-pressed="false" data-t="picked">Nota por nota</button><button id="usechord" data-t="usechord" disabled>Levar ao braço</button></div>
 </div>
 <dialog id="pick"><h2 id="pickname"></h2>
@@ -110,6 +117,7 @@ dialog h2{margin:0 0 8px;font-size:22px}dialog p{margin:0 0 10px;line-height:1.3
 <button id="shut" data-t="back">Voltar a tocar</button></dialog>
 <script src="engine.js"></script>
 <script src="chords.js"></script>
+<script src="theory.js"></script>
 <script src="words.js"></script>
 <script>
 {
@@ -132,8 +140,12 @@ function speak() {
   $('kinds').innerHTML = KIND_ORDER.map(k => `<button data-k="${k}">${k || T.major}</button>`).join('');
   $('jump').innerHTML = KIND_ORDER.map(k => `<button data-k="${k}">${k || T.major}</button>`).join('');
   $('sheet').innerHTML = KIND_ORDER.map(k => `<section><h3 id="kind-${k || 'major'}">${T.kinds[k]}</h3><div class="boxes">` +
-    ROOTS.map((r, i) => `<button data-r="${i}" data-k="${k}">${r + k}${chordBox(chordShape(i, k), chordFingers(i, k))}</button>`).join('') + '</div></section>').join('');
-  say($('table').hidden ? T.hint : T.taptable); showChords(); showPos();
+    ROOTS.map(r => card(r + k)).join('') + '</div></section>').join('');
+  showKey(); say($('table').hidden ? T.hint : T.taptable); showChords(); showPos();
+}
+function card(name, above = '', below = '') {
+  const [root, kind] = splitName(name), p = pitchOf(root);
+  return `<button data-n="${name}">${above && `<small>${above}</small>`}${name}${chordBox(chordShape(p, kind), chordFingers(p, kind))}${below && `<i>${below}</i>`}</button>`;
 }
 
 // ---- Sound -------------------------------------------------------------------
@@ -241,10 +253,12 @@ function loadChords() {
   try {
     const s = JSON.parse(kept('chords'));
     if (Array.isArray(s) && s.length === 8 && s.every(f => Array.isArray(f) && f.length === 6 && f.every(n => Number.isInteger(n) && n >= -1 && n <= 22))) slots = s.map(frets => ({ name: nameChord(frets), frets }));
+    // Db and C# look the same on the neck, so the name that was chosen is kept beside the frets.
+    JSON.parse(kept('names')).forEach((n, i) => { if (/^[A-G][#b]?$/.test(splitName(n)[0]) && splitName(n)[1] in KINDS && chordNamed(n).frets.join() === slots[i].frets.join()) slots[i].name = n; });
   } catch {}
 }
 function showChords() {
-  $('chords').innerHTML = slots.map((c, i) => `<button data-c="${i}" class="${i === slot ? 'on' : ''}">${title(c)}</button>`).join('') + `<button id="change" class="tool ${building ? 'on' : ''}">${building ? T.done : T.change}</button><button id="totable" class="tool">${T.table}</button>`;
+  $('chords').innerHTML = slots.map((c, i) => `<button data-c="${i}" class="${i === slot ? 'on' : ''}${title(c).length > 5 ? ' long' : ''}">${title(c)}</button>`).join('') + `<button id="change" class="tool ${building ? 'on' : ''}">${building ? T.done : T.change}</button><button id="totable" class="tool">${T.table}</button>`;
   $('pickname').textContent = T.chordAt(slot + 1, title(slots[slot]));
   const [root, kind] = parts();
   for (const b of $('roots').children) b.classList.toggle('on', +b.dataset.r === root);
@@ -252,10 +266,10 @@ function showChords() {
 }
 // The root and the kind of the chosen chord, or -1 and null for one that is not in the lists.
 function parts() {
-  const n = slots[slot].name, r = n.slice(0, /^.[#b]/.test(n) ? 2 : 1), k = n.slice(r.length);
-  return r && k in KINDS ? [ROOTS.indexOf(r), k] : [-1, null];
+  const [r, k] = splitName(slots[slot].name);
+  return r && k in KINDS ? [pitchOf(r), k] : [-1, null];
 }
-function saveChords() { keep('chords', JSON.stringify(slots.map(c => c.frets))); showChords(); }
+function saveChords() { keep('chords', JSON.stringify(slots.map(c => c.frets))); keep('names', JSON.stringify(slots.map(c => c.name))); showChords(); }
 function strumAll(d) { down = d; send('chord', ...chord(), d ? 1 : 0, palm); }
 function setChord(root, kind) { slots[slot] = chordNamed(ROOTS[root] + kind); saveChords(); strumAll(true); }
 $('roots').innerHTML = ROOTS.map((r, i) => `<button data-r="${i}">${r}</button>`).join('');
@@ -335,7 +349,7 @@ function chordKey(b) { if (b.dataset.c) playChord(+b.dataset.c); }
 $('chords').addEventListener('pointerdown', ev => { const b = ev.target.closest('button'); if (b) { ev.preventDefault(); chordKey(b); } });
 $('chords').addEventListener('click', ev => {
   const b = ev.target.closest('button'); if (!b) return;
-  if (b.id === 'change') { if (building) build(false); else { halt(); showChords(); $('pick').showModal(); } } else if (b.id === 'totable') location.hash = 'table'; else if (ev.detail === 0) chordKey(b);
+  if (b.id === 'change') { if (building) build(false); else { halt(); showChords(); $('pick').showModal(); } } else if (b.id === 'totable') location.hash = kept('paper') === 'key' ? 'key' : 'table'; else if (ev.detail === 0) chordKey(b);
 });
 function showPos() {
   const l = frets(); $('pos').textContent = playing ? T.all : bells() ? '5, 7, 12' : T.from(l[1], l.at(-1));
@@ -378,21 +392,45 @@ document.addEventListener('contextmenu', ev => ev.preventDefault());
 // ---- The chart ---------------------------------------------------------------
 let shownChord = null, timers = [];
 function view() {
-  const table = location.hash === '#table'; if (table === !$('table').hidden) return;
-  if (table) { halt(); if (building) build(false); }
-  timers.forEach(clearTimeout); $('table').hidden = !table; document.querySelector('main').hidden = table; say(table ? T.taptable : T.hint);
+  const v = { '#table': 'table', '#key': 'key' }[location.hash] || '', paper = !!v;
+  if (paper) { halt(); if (building) build(false); keep('paper', v); }
+  timers.forEach(clearTimeout); $('table').hidden = !paper; document.querySelector('main').hidden = paper;
+  $('sheet').hidden = $('jump').hidden = v === 'key'; $('keysheet').hidden = $('keybar').hidden = v !== 'key';
+  for (const b of $('tabs').children) b.classList.toggle('on', b.dataset.v === v);
+  $('table').scrollTop = 0; say(paper ? T.taptable : T.hint);
 }
+$('tabs').onclick = ev => { const b = ev.target.closest('button'); if (b) location.hash = b.dataset.v; };
+let key = { root: 0, mode: 'major', sevenths: false }, chordsOfKey;
+try { const k = JSON.parse(kept('key')); if (k && k.root in ROOTS && k.mode in TONICS) key = { root: +k.root, mode: k.mode, sevenths: !!k.sevenths }; } catch {}
+function showKey() {
+  const k = chordsOfKey = harmony(key.root, key.mode, key.sevenths), roman = c => numeral(c.step, c.tone, c.kind, T.classic), words = n => T.letters['CDEFGAB'.indexOf(n[0])] + n.slice(1);
+  $('tonic').innerHTML = TONICS[key.mode].map((n, i) => `<option value="${i}">${n}</option>`).join(''); $('tonic').value = key.root; $('mode').value = key.mode; $('sevenths').setAttribute('aria-pressed', key.sevenths);
+  const below = c => c.role ? T.roles[c.role] : c.instead ? T.insteadof + c.instead : c.toward ? T.leads + c.toward : '';
+  const above = c => c.label || (c.target ? (c.sub ? 'subV7/' : 'V7/') + roman(c.target) : roman(c));
+  const boxes = list => `<div class="boxes">${list.map(c => card(c.name, above(c), below(c))).join('')}</div>`, part = (title, note, body) => `<section><h3>${title}</h3>${note && `<p>${note}</p>`}${body}</section>`;
+  $('keysheet').innerHTML = `<h2>${T.keyname(k.tonic, key.mode)}</h2><p>${k.scale.map(words).join(', ')}. ${T.relative}${T.keyname(k.relative, key.mode === 'major' ? 'minor' : 'major')}.</p>` +
+    part(T.degrees, '', boxes(k.degrees) + `<button id="takeall">${T.takeall}</button>`) + (k.raised.length ? part(T.raised, '', boxes(k.raised)) : '') +
+    part(T.swaps, T.swapsnote, boxes(k.swaps)) + part(T.toward, T.towardnote, boxes(k.toward)) +
+    part(T.borrowed, T.borrowednote, k.borrowed.map(b => `<h4>${T.modes[b.mode]}</h4>${boxes(b.chords)}`).join(''));
+}
+function newKey() { keep('key', JSON.stringify(key)); showKey(); $('table').scrollTop = 0; }
+$('tonic').onchange = () => { key.root = +$('tonic').value; newKey(); };
+$('mode').onchange = () => { key.mode = $('mode').value; newKey(); };
+$('sevenths').onclick = () => { key.sevenths = !key.sevenths; newKey(); };
 function sound() {
   const f = shownChord.frets; timers.forEach(clearTimeout); timers = [];
   if ($('picked').getAttribute('aria-pressed') !== 'true') { send('chord', ...f, 1, 0); return; }
   let n = 0; f.forEach((fret, s) => { if (fret < 0) send('hush', s); else timers.push(setTimeout(() => send('note', s, fret, 0.5, 0, 0), 230 * n++)); });
 }
-$('sheet').onclick = ev => {                               // a click and not a touch: the finger may be scrolling
+for (const sheet of [$('sheet'), $('keysheet')]) sheet.onclick = ev => {   // a click and not a touch: the finger may be scrolling
   const b = ev.target.closest('button'); if (!b || !ask) return;
-  $('sheet').querySelector('.on')?.classList.remove('on'); b.classList.add('on');
-  shownChord = chordNamed(ROOTS[b.dataset.r] + b.dataset.k); $('usechord').disabled = false;
+  if (b.id === 'takeall') {                                // the seven degrees, and the dominant seventh or its substitute
+    slots = [...chordsOfKey.degrees, key.sevenths ? chordsOfKey.swaps.at(-1) : chordsOfKey.V7].map(c => chordNamed(c.name)); slot = 0; saveChords(); location.hash = 'neck-view'; return;
+  }
+  for (const old of document.querySelectorAll('.boxes .on')) old.classList.remove('on');
+  b.classList.add('on'); shownChord = chordNamed(b.dataset.n); $('usechord').disabled = false;
   if (ctx?.state === 'running') sound(); else start(sound);
-  say(`${shownChord.name}: ${spell(+b.dataset.r, b.dataset.k, T.letters).join(', ')}`);
+  say(`${shownChord.name}: ${spell(...splitName(shownChord.name), T.letters).join(', ')}`);
 };
 $('jump').onclick = ev => { const b = ev.target.closest('button'); if (b) $('kind-' + (b.dataset.k || 'major')).scrollIntoView({ behavior: still.matches ? 'auto' : 'smooth' }); };
 $('picked').onclick = () => { const on = $('picked').getAttribute('aria-pressed') !== 'true'; $('picked').setAttribute('aria-pressed', on); if (shownChord && ctx?.state === 'running') sound(); };

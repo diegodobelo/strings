@@ -10,22 +10,31 @@ const KINDS = {                                            // tones above the ro
   sus2: [[0, 2, 7], null, [-1, 0, 2, 2, 0, 0]],
   sus4: [[0, 5, 7], [0, 2, 2, 2, 0, 0], [-1, 0, 2, 2, 3, 0]],
   dim: [[0, 3, 6], null, [-1, 0, 1, 2, 1, -1]],
+  m7b5: [[0, 3, 6, 10], null, [-1, 0, 1, 0, 1, -1]],
+  dim7: [[0, 3, 6, 9], null, null],                        // every one of them is in OPEN_SHAPES
   5: [[0, 7], [0, 2, 2, -1, -1, -1], [-1, 0, 2, 2, -1, -1]],
 };
-const KIND_ORDER = ['', 'm', '7', 'm7', 'maj7', 'sus2', 'sus4', 'dim', '5'];
+const KIND_ORDER = ['', 'm', '7', 'm7', 'maj7', 'sus2', 'sus4', 'dim', 'm7b5', 'dim7', '5'];
 const OPEN_SHAPES = {                                      // the ones every guitarist plays another way
   C: 'x32010', D: 'xx0232', G: '320003', Dm: 'xx0231', C7: 'x32310', D7: 'xx0212', G7: '320001', B7: 'x21202', Cmaj7: 'x32000', Dmaj7: 'xx0222',
   Gmaj7: '320002', Fmaj7: 'xx3210', Dm7: 'xx0211', Dsus2: 'xx0230', Dsus4: 'xx0233', Gsus4: '330013', D5: 'xx023x',
+  Em7b5: '010030', Fm7b5: '1x110x', 'F#m7b5': '2x221x', Gm7b5: '3x332x', 'G#m7b5': '4x443x',
+  Adim7: 'x01212', Bbdim7: 'x1202x', Bdim7: 'x2313x', Cdim7: 'x3424x', 'C#dim7': 'x4535x', Ddim7: 'xx0101', Ebdim7: 'xx1212', Edim7: 'xx2323', Fdim7: 'xx3434', 'F#dim7': 'xx4545', Gdim7: 'xx5656', 'G#dim7': 'xx6767',
 };
 // Fingers of the fretting hand, 1 = index, for the same shapes. With the root on the 6th string: open, barred; on the 5th: open, barred.
 const FINGERS = {
   '': ['023100', '134211', '-01230', '-12341'], m: ['023000', '134111', '-02310', '-13421'], 7: ['020100', '131211', '-02030', '-13141'], m7: ['020000', '131111', '-02010', '-13121'],
-  maj7: ['031200', '142311', '-02130', '-13241'], sus2: [, , '-01200', '-13411'], sus4: ['023400', '123411', '-01240', '-12341'], dim: [, , '-0132-', '-1243-'], 5: ['012---', '134---', '-012--', '-134--'],
+  maj7: ['031200', '142311', '-02130', '-13241'], sus2: [, , '-01200', '-13411'], sus4: ['023400', '123411', '-01240', '-12341'], dim: [, , '-0132-', '-1243-'], m7b5: [, , '-0102-', '-1324-'], 5: ['012---', '134---', '-012--', '-134--'],
 };
 const OPEN_FINGERS = {
   C: '-32010', D: '--0132', G: '210003', Dm: '--0231', C7: '-32410', D7: '--0213', G7: '320001', B7: '-21304', Cmaj7: '-32000', Dmaj7: '--0123',
   Gmaj7: '320001', Fmaj7: '--3210', Dm7: '--0211', Dsus2: '--0130', Dsus4: '--0134', Gsus4: '230014', D5: '--013-',
+  Em7b5: '010040', Fm7b5: '1-230-', 'F#m7b5': '2-341-', Gm7b5: '2-341-', 'G#m7b5': '2-341-',
+  Adim7: '-01324', Bbdim7: '-1203-', Bdim7: '-2314-', Cdim7: '-2314-', 'C#dim7': '-2314-', Ddim7: '--0102', Ebdim7: '--1324', Edim7: '--1324', Fdim7: '--1324', 'F#dim7': '--1324', Gdim7: '--1324', 'G#dim7': '--1324',
 };
+// 'Dbm7' is 'Db' and 'm7'; Db and C# are the same pitch, 1.
+const splitName = name => { const n = /^.[#b]/.test(name) ? 2 : 1; return [name.slice(0, n), name.slice(n)]; };
+const pitchOf = note => ([0, 2, 4, 5, 7, 9, 11]['CDEFGAB'.indexOf(note[0])] + (note[1] === '#' ? 1 : note[1] === 'b' ? 11 : 0)) % 12;
 const STRING_NOTES = [4, 9, 2, 7, 11, 4];                  // counted from C
 function chordShape(root, kind) {
   const open = OPEN_SHAPES[ROOTS[root] + kind];
@@ -53,16 +62,16 @@ function chordBox(frets, fingers) {
   return `<svg viewBox="2 0 90 88" aria-hidden="true">${d}</svg>`;
 }
 // The notes as they are written in this chord: each tone has its own letter, so C minor has Eb and not D#. letters: the names from C to B.
-function spell(root, kind, letters) {
-  const LETTER = 'CDEFGAB', NATURAL = [0, 2, 4, 5, 7, 9, 11], step = { 0: 0, 2: 1, 3: 2, 4: 2, 5: 3, 6: 4, 7: 4, 10: 6, 11: 6 }, from = LETTER.indexOf(ROOTS[root][0]);
+function spell(rootName, kind, letters) {
+  const LETTER = 'CDEFGAB', NATURAL = [0, 2, 4, 5, 7, 9, 11], step = { 0: 0, 2: 1, 3: 2, 4: 2, 5: 3, 6: 4, 7: 4, 9: 6, 10: 6, 11: 6 }, from = LETTER.indexOf(rootName[0]), root = pitchOf(rootName);
   return KINDS[kind][0].map(t => {
     const l = (from + step[t]) % 7, off = (root + t - NATURAL[l] + 18) % 12 - 6;
     return letters[l] + (off < 0 ? 'b' : '#').repeat(Math.abs(off));
   });
 }
 function chordNamed(name) {
-  const root = ROOTS.indexOf(name.slice(0, /^.[#b]/.test(name) ? 2 : 1)), kind = name.slice(ROOTS[root].length);
-  return { name, frets: chordShape(root, kind) };
+  const [rootName, kind] = splitName(name);
+  return { name, frets: chordShape(pitchOf(rootName), kind) };
 }
 // The name of any shape, or '' if it has none here. A bass that is not the root goes after a slash. Four-note
 // chords are often played without the fifth.
