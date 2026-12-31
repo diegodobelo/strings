@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Strings no celular</title>
-<meta name="claude:search" content="A playable guitar simulator for phones, in Portuguese. Tap frets on a large upright neck to pick notes, drag along a string to slide, swipe across the strings to strum the chosen chord, switch on bend to push a string sideways, tap buttons to choose chords. Twelve acoustic and electric guitars with pickups, amplifier and harmonics, on a cherry red ground. Also known as a virtual guitar or guitar synthesizer.">
+<meta name="claude:search" content="A playable guitar simulator for phones, in Portuguese and English. Tap frets on a large neck, upright or sideways, to pick notes, swipe across the strings to strum the chosen chord, drag along a string to slide, switch on bend to push a string. Pick from a chord library, ready-made sets or build your own chords. Twelve acoustic and electric guitars with pickups, amplifier and harmonics, on a cherry red ground. Also known as a virtual guitar or guitar synthesizer.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&display=swap">
 <style>
@@ -11,9 +11,10 @@
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.2 "Barlow Semi Condensed","Avenir Next Condensed",system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-main{height:100%;min-height:560px;max-width:620px;margin:auto;padding:8px 10px;display:flex;flex-direction:column;gap:7px}
+main{height:100%;min-height:580px;max-width:620px;margin:auto;padding:8px 10px;display:grid;gap:7px;grid-template:"top top" auto "neck side" minmax(200px,1fr) "chords chords" auto "foot foot" auto/minmax(0,1fr) 62px}
 h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-.row{display:grid;gap:7px}.two{grid-template-columns:3fr 2fr}.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+#top{grid-area:top;display:grid;gap:7px;grid-template-columns:repeat(6,minmax(0,1fr))}
+#top label{grid-column:span 2}#top label:nth-child(1){grid-column:span 4}
 label{display:block;font-size:13px;color:var(--soft)}
 select,button{font:inherit;color:var(--ink);background:var(--deep);border:0;border-radius:9px;min-height:44px;width:100%;touch-action:manipulation}
 select{appearance:none;-webkit-appearance:none;padding:0 10px;text-overflow:ellipsis;display:block;margin-top:2px}
@@ -21,81 +22,110 @@ button{padding:0 4px;cursor:pointer}
 button:active,button[aria-pressed=true],button.on{background:var(--surf);color:var(--dark)}
 select:disabled{opacity:.45}
 :focus-visible{outline:3px solid var(--surf);outline-offset:1px}
-#stage{flex:1;min-height:200px;display:grid;grid-template-columns:minmax(0,1fr) 62px;gap:7px;position:relative}
-#neckbox{position:relative;border-radius:10px;overflow:hidden;background:var(--wood)}
+#neckbox{grid-area:neck;position:relative;border-radius:10px;overflow:hidden;background:var(--wood)}
 canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
-#side{display:flex;flex-direction:column;gap:7px}#side button{flex:1;font-size:15px}
-#vib{touch-action:none}
+#side{grid-area:side;display:flex;flex-direction:column;gap:7px}#side button{flex:1;font-size:15px;min-height:0;touch-action:none}
 #pos{text-align:center;font-size:14px;color:var(--soft)}
-#chords{grid-template-columns:repeat(8,minmax(0,1fr));gap:5px}#chords button{font-weight:700;font-size:18px;touch-action:none}
-#foot{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}#foot button{padding:0 14px;font-size:15px}
-#msg{margin:0;font-size:14px;color:var(--soft)}
-dialog{width:min(92vw,400px);max-height:92vh;overflow:auto;border:0;border-radius:14px;padding:16px;background:var(--deep);color:var(--ink)}dialog::backdrop{background:#1b0508c0}
-dialog h2{margin:0 0 8px;font-size:22px}dialog p{margin:0 0 10px;line-height:1.35}dialog button{background:var(--bg);margin-bottom:8px}
+#chords{grid-area:chords;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+#chords button{font-weight:700;font-size:18px;touch-action:none;overflow:hidden}#chords #change{grid-column:span 2;font-weight:500;font-size:16px;background:none;box-shadow:inset 0 0 0 2px var(--deep)}
+#chords #change.on{background:var(--surf);box-shadow:none}
+#foot{grid-area:foot;display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:7px;align-items:center}#foot button{padding:0 12px;font-size:15px}
+/* Never taller than the buttons beside it: a message that wraps must not move the neck under the fingers. */
+#msg{margin:0;font-size:14px;line-height:17px;color:var(--soft);max-height:34px;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+dialog{width:min(94vw,440px);max-height:94vh;overflow:auto;border:0;border-radius:14px;padding:16px;background:var(--deep);color:var(--ink)}dialog::backdrop{background:#1b0508c0}
+dialog h2{margin:0 0 8px;font-size:22px}dialog p{margin:0 0 10px;line-height:1.35}dialog button,dialog select{background:var(--bg)}
+#check button{margin-bottom:8px}
 #report{white-space:pre-line;font-size:15px;color:var(--soft)}
-#cover{position:absolute;inset:0;border-radius:10px;background:#3b0910e8;display:grid;place-content:center;justify-items:center;gap:14px;padding:18px;text-align:center}
+.keys{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin-bottom:12px}#kinds{grid-template-columns:repeat(5,minmax(0,1fr))}
+#pick label{margin-bottom:12px}
+#pick .two{display:grid;grid-template-columns:1fr 1fr;gap:7px}#pick .ok{background:var(--surf);color:var(--dark);font-weight:700}
+#cover{position:absolute;inset:0;background:#3b0910e8;display:grid;place-content:center;justify-items:center;gap:12px;padding:12px;text-align:center}
 #cover[hidden]{display:none}
-#cover p{margin:0;max-width:30ch;font-size:17px;line-height:1.4}
-#go{background:var(--surf);color:var(--dark);font-weight:700;font-size:22px;min-height:58px;width:200px}#go:disabled{opacity:.6}
+#cover p{margin:0;max-width:32ch;font-size:17px;line-height:1.35}
+#go{background:var(--surf);color:var(--dark);font-weight:700;font-size:22px;min-height:54px;width:200px}#go:disabled{opacity:.6}
+@media(orientation:landscape) and (min-width:560px){
+  main{min-height:300px;max-width:1240px;max-height:700px;grid-template:"top top top" auto "neck neck chords" minmax(150px,1fr) "side foot foot" auto/minmax(0,1fr) clamp(100px,18vw,260px) clamp(112px,15vw,190px)}
+  #top{grid-template-columns:3fr 2fr 2fr 2fr 2fr}#top label,#top label:nth-child(1){grid-column:auto;font-size:0;line-height:0}#top select{font-size:16px;line-height:1.2;margin:0;min-height:40px}
+  #side{flex-direction:row;align-items:center}#side button{min-height:44px}#pos{flex:0 0 46px;font-size:13px}
+  #chords{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(0,1fr)}#chords button{min-height:0}
+  #msg{font-size:13px;line-height:14px;max-height:42px;-webkit-line-clamp:3}
+  #cover p{max-width:54ch;font-size:16px}#cover{gap:8px}
+}
+@media(orientation:landscape) and (min-width:560px) and (max-height:520px){
+  #pick{width:min(96vw,800px);padding:12px}#roots{grid-template-columns:repeat(12,minmax(0,1fr))}#kinds{grid-template-columns:repeat(9,minmax(0,1fr))}
+}
 </style>
 </head>
 <body>
 <main>
-<h1>Strings no celular</h1>
-<div class="row two">
-  <label>Guitarra<select id="guitar"></select></label>
-  <label>Ouvir uma peça<select id="piece"><option value="">Escolher</option><option value="0">Solo de rock</option><option value="1">Greensleeves</option><option value="2">Carcassi, op. 60 nº 3</option><option value="3">Albéniz, Rumores</option></select></label>
+<h1 data-t="title">Strings no celular</h1>
+<div id="top">
+  <label><span data-t="guitar">Guitarra</span><select id="guitar" data-a="guitar"></select></label>
+  <label><span data-t="piece">Ouvir uma peça</span><select id="piece" data-a="piece"><option value="" data-t="choose">Escolher</option><option value="0" data-t="solo">Solo de rock</option><option value="1">Greensleeves</option><option value="2">Carcassi, op. 60 nº 3</option><option value="3">Albéniz, Rumores</option></select></label>
+  <label><span data-t="pickup">Captador</span><select id="pickup" data-a="pickup"></select></label>
+  <label><span data-t="amp">Amplificador</span><select id="amp" data-a="amp"><option value="0" data-t="clean">Limpo</option><option value="1">Crunch</option><option value="2" data-t="gain">Alto ganho</option></select></label>
+  <label><span data-t="way">Técnica</span><select id="way" data-a="way"><option value="0" data-t="plain">Palheta</option><option value="2" data-t="legato">Ligado</option><option value="3" data-t="natural">Harmônico natural</option><option value="4" data-t="artificial">Harmônico artificial</option><option value="5">Pinch</option></select></label>
 </div>
-<div class="row three">
-  <label>Captador<select id="pickup"></select></label>
-  <label>Amplificador<select id="amp"><option value="0">Limpo</option><option value="1">Crunch</option><option value="2">Alto ganho</option></select></label>
-  <label>Técnica<select id="way"><option value="0">Palheta</option><option value="2">Ligado</option><option value="3">Harmônico natural</option><option value="4">Harmônico artificial</option><option value="5">Pinch</option></select></label>
+<div id="neckbox"><canvas id="neck" data-a="neck"></canvas>
+  <div id="cover"><p data-t="intro">Toque numa casa para ouvir a nota. Passe o dedo pelas cordas para dedilhar o acorde.</p><button id="go" disabled>Carregando</button><p data-t="silent">Tire o iPhone do modo silencioso.</p></div>
 </div>
-<div id="stage">
-  <div id="neckbox"><canvas id="neck" aria-label="Braço da guitarra: toque numa casa para tocar a nota"></canvas></div>
-  <div id="side">
-    <button id="up" aria-label="Casas mais graves">▲</button><div id="pos"></div><button id="down" aria-label="Casas mais agudas">▼</button>
-    <button id="bend" aria-pressed="false">Bend</button><button id="vib">Vibrato</button><button id="palm" aria-pressed="false">Palma</button><button id="stop">Parar</button>
-  </div>
-  <div id="cover"><p>Toque numa casa para ouvir a nota. Passe o dedo pelas cordas para dedilhar o acorde.</p><button id="go" disabled>Carregando</button><p>Tire o iPhone do modo silencioso.</p></div>
+<div id="side">
+  <button id="up" data-a="lower">▲</button><div id="pos"></div><button id="down" data-a="higher">▼</button>
+  <button id="bend" aria-pressed="false">Bend</button><button id="vib">Vibrato</button><button id="palm" aria-pressed="false" data-t="palm">Palma</button><button id="stop" data-t="stop">Parar</button>
 </div>
-<div class="row" id="chords"></div>
-<div id="foot"><p id="msg" role="status">Passe o dedo pelas cordas para dedilhar o acorde</p><button id="help">Sem som?</button></div>
+<div id="chords"></div>
+<div id="foot"><p id="msg" role="status"></p><button id="lang" data-a="language">EN</button><button id="help" data-t="nosound">Sem som?</button></div>
 </main>
-<dialog id="check"><h2>Sem som?</h2>
-<p>Toque nos três botões e veja quais fazem barulho.</p>
-<button id="t1">1. Bipe simples</button><button id="t2">2. Bipe por arquivo</button><button id="t3">3. Ligar a saída alternativa e tocar</button>
+<dialog id="pick"><h2 id="pickname"></h2>
+<div class="keys" id="roots"></div><div class="keys" id="kinds"></div>
+<label><span data-t="set">Trocar os oito de uma vez</span><select id="set"></select></label>
+<div class="two"><button id="build" data-t="build">Montar no braço</button><button id="done" class="ok" data-t="done">Pronto</button></div></dialog>
+<dialog id="check"><h2 data-t="nosound">Sem som?</h2>
+<p data-t="tests">Toque nos três botões e veja quais fazem barulho.</p>
+<button id="t1" data-t="t1">1. Bipe simples</button><button id="t2" data-t="t2">2. Bipe por arquivo</button><button id="t3">3. Ligar a saída alternativa e tocar</button>
 <p id="report"></p>
-<button id="shut">Voltar a tocar</button></dialog>
+<button id="shut" data-t="back">Voltar a tocar</button></dialog>
 <script src="engine.js"></script>
+<script src="chords.js"></script>
+<script src="words.js"></script>
 <script>
 {
 const $ = id => document.getElementById(id), canvas = $('neck'), g = canvas.getContext('2d');
-const PICKUPS = { none: 'Sem captador', neck: 'Braço', middle: 'Meio', bridge: 'Ponte', both: 'Os dois', 'neck + middle': 'Braço + meio', 'middle + bridge': 'Meio + ponte', 'both, out of phase': 'Os dois, fora de fase' };
-const AMP = ['limpo', 'crunch', 'alto ganho'], NOTES = ['Mi', 'Fá', 'Fá#', 'Sol', 'Sol#', 'Lá', 'Lá#', 'Si', 'Dó', 'Dó#', 'Ré', 'Ré#'], OPEN = [0, 5, 10, 15, 19, 24];
-const SHOWN = 6, PAD = 78;                                 // frets on the screen; height of the strumming strip
-let ask, bytes, ctx, send = () => {}, base = 0, chord = 0, palm = 0, bending = false, vibrato = false, playing = false, endTimer, strings = new Array(12).fill(0), gains = {}, starting = false;
-const touches = new Map(), say = t => $('msg').textContent = t;
+const OPEN = [0, 5, 10, 15, 19, 24], PAD = 78, SHOWN = 6;  // PAD: the strumming strip; SHOWN: frets on an upright screen
+const keep = (k, v) => { try { localStorage.setItem('strings-' + k, v); } catch {} }, kept = k => { try { return localStorage.getItem('strings-' + k); } catch { return null; } };
+let lang = kept('lang') || ((navigator.language || 'en').toLowerCase().startsWith('pt') ? 'pt' : 'en'), T = WORDS[lang] || WORDS.en;
+let ask, bytes, ctx, send = () => {}, base = 0, shown = SHOWN, wide = false, slot = 0, slots = [], building = false, down = true;
+let palm = 0, bending = false, vibrato = false, playing = false, endTimer, strings = new Array(12).fill(0), gains = {}, starting = false, goWord = 'loading';
+const touches = new Map(), say = t => $('msg').textContent = t, chord = () => slots[slot].frets, title = c => c.name || T.mine;
+
+// ---- Words -------------------------------------------------------------------
+function speak() {
+  T = WORDS[lang] || WORDS.en; document.documentElement.lang = T.code; document.title = T.title;
+  for (const e of document.querySelectorAll('[data-t]')) e.textContent = T[e.dataset.t];
+  for (const e of document.querySelectorAll('[data-a]')) e.setAttribute('aria-label', T[e.dataset.a]);
+  $('lang').textContent = lang === 'pt' ? 'EN' : 'PT'; $('go').textContent = T[goWord]; $('t3').textContent = stream ? T.t3off : T.t3on;
+  for (const o of $('pickup').options) o.text = T.pickups[o.dataset.name] || o.dataset.name;
+  $('set').innerHTML = `<option value="">${T.choose}</option>` + Object.keys(SETS).map(k => `<option value="${k}">${T.sets[k] || T.key(k)}: ${SETS[k]}</option>`).join('');
+  $('kinds').innerHTML = KIND_ORDER.map(k => `<button data-k="${k}">${k || T.major}</button>`).join('');
+  say(T.hint); showChords(); showPos();
+}
 
 // ---- Sound -------------------------------------------------------------------
 async function load() {
   try {
     const r = await fetch('strings.wasm'); if (!r.ok) throw new Error('HTTP ' + r.status);
     bytes = await r.arrayBuffer(); ask = startEngine(bytes);
-  } catch (e) { $('go').textContent = 'Falhou'; say('Não consegui carregar o som: ' + e.message); return; }
+  } catch (e) { go('failed'); say(T.noload + e.message); return; }
   const n = ask.e.guitarCount();
   for (let i = 0; i < n; ++i) $('guitar').add(new Option(ask.text(ask.e.guitarName(i)), i));
-  let saved = 7; try { saved = +(localStorage.getItem('strings-guitar') ?? 7); } catch {}
-  $('guitar').value = saved >= 0 && saved < n ? saved : 7;
-  $('chords').innerHTML = Array.from({ length: 8 }, (_, i) => `<button data-c="${i}">${ask.text(ask.e.chordName(i))}</button>`).join('');
-  newGuitar(); showChord(); $('go').disabled = false; $('go').textContent = 'Começar';
+  const saved = +(kept('guitar') ?? 7); $('guitar').value = saved >= 0 && saved < n ? saved : 7;
+  newGuitar(); $('go').disabled = false; go('start');
 }
 function newGuitar() {
   const n = +$('guitar').value, e = ask.e, p = $('pickup'); p.length = 0;
-  for (let i = 0; i < e.positionCount(n); ++i) { const t = ask.text(e.positionName(n, i)); p.add(new Option(PICKUPS[t] || t, i)); }
+  for (let i = 0; i < e.positionCount(n); ++i) { const t = ask.text(e.positionName(n, i)), o = new Option(T.pickups[t] || t, i); o.dataset.name = t; p.add(o); }
   p.value = e.guitarStart(n); p.disabled = p.length < 2; $('amp').disabled = !!e.guitarAcoustic(n);
-  try { localStorage.setItem('strings-guitar', n); } catch {}
-  plug();
+  keep('guitar', n); plug();
 }
 function plug() {
   const s = [+$('guitar').value, +$('pickup').value, $('amp').disabled ? 0 : +$('amp').value], k = s.join();
@@ -104,7 +134,7 @@ function plug() {
 function heard(m) {
   if (m.state) strings = m.state;
   if ('music' in m) { clearTimeout(endTimer); endTimer = setTimeout(musicOver, m.music * 1000); }
-  if ('load' in m && !playing) say(`Som ligado, usando ${Math.round(m.load * 100)}% de um núcleo do processador`);
+  if ('load' in m && !playing && !building) say(T.load(Math.round(m.load * 100)));
 }
 // ---- iPhone: getting past silent mode, and finding out what is wrong ---------
 function wav(hz, seconds) {                                 // a small sound file; hz 0 is silence
@@ -118,20 +148,17 @@ const hush = new Audio(), beep = new Audio(), other = new Audio(), facts = { pat
 for (const a of [hush, beep, other]) a.setAttribute('playsinline', '');
 // While a sound file plays, even a silent one, iPhone treats the page as a music player and silent mode does not mute it. Call from a tap.
 function wake() {
-  try { navigator.audioSession.type = 'playback'; facts.session = navigator.audioSession.type; } catch { facts.session = 'não há'; }
+  try { navigator.audioSession.type = 'playback'; facts.session = navigator.audioSession.type; } catch { facts.session = '-'; }
   if (!hush.src) { hush.loop = true; hush.src = wav(0, 2); }
-  if (hush.paused) hush.play().then(() => facts.hush = 'tocando', e => facts.hush = e.name);
+  if (hush.paused) hush.play().then(() => facts.hush = 'ok', e => facts.hush = e.name);
   if (ctx && ctx.state !== 'running') ctx.resume().catch(e => facts.error = e.name);
 }
-const within = (p, ms, what) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(what + ' não respondeu')), ms))]);
-let master, meter, peak = 0;
+const within = (p, ms, what) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(what + ': timeout')), ms))]);
+let master, meter, peak = 0, stream = null;
 function report() {
   if (!$('check').open) return;
   if (meter) { const x = new Float32Array(2048); meter.getFloatTimeDomainData(x); peak = Math.max(peak * .9, ...x.map(Math.abs)); }
-  $('report').textContent = `Áudio: ${ctx ? ctx.state : 'desligado'}, ${ctx ? ctx.sampleRate + ' Hz, relógio ' + ctx.currentTime.toFixed(1) + ' s' : ''}
-Motor: ${facts.path}${stream ? ', saída alternativa' : ''}, nível ${peak.toFixed(3)}
-Modo de música: ${facts.hush}, sessão ${facts.session}
-Erro: ${facts.error || 'nenhum'}`;
+  $('report').textContent = T.report({ audio: ctx ? `${ctx.state}, ${ctx.sampleRate} Hz, ${ctx.currentTime.toFixed(1)} s` : '-', engine: T[facts.path] || '-', other: !!stream, level: peak.toFixed(3), hush: facts.hush, session: facts.session, error: facts.error || '-' });
   setTimeout(report, 200);
 }
 async function worklet() {
@@ -143,10 +170,10 @@ async function worklet() {
   }
   const node = new AudioWorkletNode(ctx, 'strings', { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { bytes } });
   await new Promise((ok, no) => {
-    setTimeout(() => no(new Error('tempo')), 4000); node.onprocessorerror = () => no(new Error('processador'));
+    setTimeout(() => no(new Error('worklet: timeout')), 4000); node.onprocessorerror = () => no(new Error('worklet'));
     node.port.onmessage = m => { if (m.data.ready) ok(); else heard(m.data); };
   });
-  node.connect(master); facts.path = 'separado'; send = (...a) => node.port.postMessage(a);
+  node.connect(master); facts.path = 'separate'; send = (...a) => node.port.postMessage(a);
 }
 // For browsers that refuse the audio thread: the same engine in the page, a little later to answer.
 function plain() {
@@ -156,31 +183,73 @@ function plain() {
     busy += performance.now() - t; heard({ state: own.state() });
     if (++n === 94) { heard({ load: busy / (94 * 1024 / 48) }); n = busy = 0; }
   };
-  node.connect(master); window.keep = node; facts.path = 'na página';
+  node.connect(master); window.keepNode = node; facts.path = 'inpage';
   send = (f, ...a) => { const v = own.e[f](...a); if (f === 'music') heard({ music: v }); };
 }
 async function start() {
-  if (starting) return; starting = true; $('go').textContent = 'Ligando';
+  if (starting) return; starting = true; go('starting');
   try {
     if (!ctx) {
       wake();
       ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 48000, latencyHint: 'interactive' });
       const awake = ctx.resume();                          // inside the tap, or iPhone refuses
       master = ctx.createGain(); meter = ctx.createAnalyser(); master.connect(ctx.destination); master.connect(meter);
-      ctx.onstatechange = () => { if (ctx.state !== 'running' && !starting) cover('Continuar'); };
+      ctx.onstatechange = () => { if (ctx.state !== 'running' && !starting) cover('resume'); };
       try { await worklet(); } catch (e) { console.warn('worklet:', e); facts.error = e.message; plain(); }
-      plug(); await within(awake, 3000, 'o áudio');
-      send('chord', 0, 0);
-    } else { wake(); await within(ctx.resume(), 3000, 'o áudio'); }
+      plug(); await within(awake, 3000, 'audio');
+      strumAll(true);
+    } else { wake(); await within(ctx.resume(), 3000, 'audio'); }
     $('cover').hidden = true;
-  } catch (e) { facts.error = e.message; say('O som não ligou: ' + e.message); cover('Tentar de novo'); }
+  } catch (e) { facts.error = e.message; say(T.nostart + e.message); cover('again'); }
   starting = false;
 }
-function cover(t) { $('go').textContent = t; $('cover').hidden = false; }
+function go(word) { goWord = word; $('go').textContent = T[word]; }
+function cover(word) { go(word); $('cover').hidden = false; }
+
+// ---- Chords ------------------------------------------------------------------
+function useSet(k) { slots = SETS[k].split(' ').map(chordNamed); }
+function loadChords() {
+  useSet('start');
+  try {
+    const s = JSON.parse(kept('chords'));
+    if (Array.isArray(s) && s.length === 8 && s.every(f => Array.isArray(f) && f.length === 6 && f.every(n => Number.isInteger(n) && n >= -1 && n <= 22))) slots = s.map(frets => ({ name: nameChord(frets), frets }));
+  } catch {}
+}
+function showChords() {
+  $('chords').innerHTML = slots.map((c, i) => `<button data-c="${i}" class="${i === slot ? 'on' : ''}">${title(c)}</button>`).join('') + `<button id="change" class="${building ? 'on' : ''}">${building ? T.done : T.change}</button>`;
+  $('pickname').textContent = T.chordAt(slot + 1, title(slots[slot]));
+  const [root, kind] = parts();
+  for (const b of $('roots').children) b.classList.toggle('on', +b.dataset.r === root);
+  for (const b of $('kinds').children) b.classList.toggle('on', b.dataset.k === kind);
+}
+// The root and the kind of the chosen chord, or -1 and null for one that is not in the lists.
+function parts() {
+  const n = slots[slot].name, r = n.slice(0, /^.[#b]/.test(n) ? 2 : 1), k = n.slice(r.length);
+  return r && k in KINDS ? [ROOTS.indexOf(r), k] : [-1, null];
+}
+function saveChords() { keep('chords', JSON.stringify(slots.map(c => c.frets))); showChords(); }
+function strumAll(d) { down = d; send('chord', ...chord(), d ? 1 : 0, palm); }
+function setChord(root, kind) { slots[slot] = chordNamed(ROOTS[root] + kind); saveChords(); strumAll(true); }
+$('roots').innerHTML = ROOTS.map((r, i) => `<button data-r="${i}">${r}</button>`).join('');
+$('roots').onclick = ev => { const b = ev.target.closest('button'); if (b) setChord(+b.dataset.r, parts()[1] ?? ''); };
+$('kinds').onclick = ev => { const b = ev.target.closest('button'); if (b) setChord(Math.max(0, parts()[0]), b.dataset.k); };
+$('set').onchange = () => { if (!$('set').value) return; useSet($('set').value); slot = 0; $('set').value = ''; saveChords(); strumAll(true); };
+$('done').onclick = () => $('pick').close();
+function build(on) {
+  building = on; showChords(); say(on ? T.building : T.hint);
+  if (on) { const f = chord().filter(n => n > 0), hi = Math.max(0, ...f); base = hi <= shown ? 0 : Math.min(22 - shown, Math.min(...f) - 1); }
+  showPos();
+}
+$('build').onclick = () => { halt(); $('pick').close(); build(true); };
+function placeFinger(s, f) {                               // the same place again takes the string out
+  const c = [...chord()]; c[s] = c[s] === f ? -1 : f; slots[slot] = { name: nameChord(c), frets: c }; saveChords();
+  if (c[s] < 0) send('hush', s); else send('note', s, f, 0.5, 0, 0);
+  say(`${title(slots[slot])}: ${T.building}`);
+}
 
 // ---- Playing -----------------------------------------------------------------
-const way = () => +$('way').value;
-const frets = () => playing ? Array.from({ length: 23 }, (_, i) => i) : way() === 3 ? [5, 7, 12] : [0, ...Array.from({ length: SHOWN }, (_, i) => base + i + 1)];
+const way = () => +$('way').value, bells = () => way() === 3 && !building;
+const frets = () => playing ? Array.from({ length: 23 }, (_, i) => i) : bells() ? [5, 7, 12] : [0, ...Array.from({ length: shown }, (_, i) => base + i + 1)];
 function musicOver() { playing = false; $('piece').value = ''; clearTimeout(endTimer); showPos(); }
 function halt() { if (playing) { send('silence'); musicOver(); return true; } return false; }
 function hands() {
@@ -190,19 +259,22 @@ function hands() {
 function pick(s, f) {
   const w = way(); send('note', s, f, w === 3 ? 0.7 : w === 4 ? 1 : 0.6, w, palm);
   const above = w === 3 ? { 5: 24, 7: 19, 12: 12 }[f] : f;
-  say(NOTES[(OPEN[s] + above) % 12] + (w === 3 ? `, harmônico sobre a casa ${f}` : f ? `, casa ${f}` : ', corda solta'));
+  say(T.notes[(OPEN[s] + above) % 12] + (w === 3 ? T.over(f) : f ? T.fret(f) : T.open));
 }
-function strum(s) { const f = ask.e.chordFret(chord, s); if (f >= 0) send('note', s, f, 0.5, 0, palm); }
+function strum(s) { const f = chord()[s]; if (f >= 0) send('note', s, f, 0.5, 0, palm); }
+// u runs across the strings from the 6th, v along them from the nut, whichever way the neck lies.
 function spot(ev) {
-  const r = canvas.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top, list = frets(), h = (r.height - PAD) / list.length;
-  return { x, y, w: r.width / 6, string: Math.max(0, Math.min(5, Math.floor(x / r.width * 6))), row: Math.max(0, Math.min(list.length - 1, Math.floor(y / h))), at: y / h, pad: y > r.height - PAD, list };
+  const r = canvas.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top;
+  const u = wide ? r.height - y : x, v = wide ? x : y, across = wide ? r.height : r.width, along = wide ? r.width : r.height, list = frets(), h = (along - PAD) / list.length;
+  return { u, w: across / 6, string: Math.max(0, Math.min(5, Math.floor(u / across * 6))), row: Math.max(0, Math.min(list.length - 1, Math.floor(v / h))), at: v / h, pad: v > along - PAD, list };
 }
 canvas.addEventListener('pointerdown', ev => {
   ev.preventDefault(); if (halt()) return;
   try { canvas.setPointerCapture(ev.pointerId); } catch {}
   const p = spot(ev);
   if (p.pad) { touches.set(ev.pointerId, { pad: true, string: p.string }); strum(p.string); return; }
-  const f = p.list[p.row]; touches.set(ev.pointerId, { string: p.string, fret: f, row: p.row, x: p.x, bend: 0 });
+  const f = p.list[p.row]; if (building) return placeFinger(p.string, f);
+  touches.set(ev.pointerId, { string: p.string, fret: f, row: p.row, u: p.u, bend: 0 });
   hands(); pick(p.string, f);
 });
 canvas.addEventListener('pointermove', ev => {
@@ -212,108 +284,119 @@ canvas.addEventListener('pointermove', ev => {
   // The row only changes well past the fret, so a swipe that is not quite level stays on it.
   const moved = p.row !== t.row && Math.abs(p.at - t.row - 0.5) > 0.65;
   if (!bending && p.string !== t.string) {                  // across the strings: each one sounds as the finger passes
-    const bells = way() === 3;                              // natural harmonics ring over one fret; anything else strums the chord
-    if (!t.swiped && !bells) {
+    const ring = bells();                                  // natural harmonics ring over one fret; anything else strums the chord
+    if (!t.swiped && !ring) {
       // The first string already sounds the fret that was touched: move it to the chord, or stop it if the chord leaves it out.
-      const f = ask.e.chordFret(chord, t.string);
+      const f = chord()[t.string];
       if (f < 0) send('hush', t.string); else if (f !== t.fret) send('note', t.string, f, 0.5, 2, palm);
-      say('Acorde ' + ask.text(ask.e.chordName(chord)));
+      say(T.chord + title(slots[slot]));
     }
     t.swiped = true;
-    while (t.string !== p.string) { t.string += Math.sign(p.string - t.string); if (bells) pick(t.string, t.fret); else strum(t.string); }
+    while (t.string !== p.string) { t.string += Math.sign(p.string - t.string); if (ring) pick(t.string, t.fret); else strum(t.string); }
     return;
   }
-  if (way() === 3 || t.fret === 0 || t.swiped) return;
+  if (bells() || t.fret === 0 || t.swiped) return;
   if (moved && p.row > 0) { t.row = p.row; t.fret = p.list[p.row]; send('note', t.string, t.fret, 0, 1, 0); }
   if (!bending) return;
-  const b = Math.max(0, Math.min(2, (Math.abs(p.x - t.x) - 14) / p.w * 2));
-  t.side = Math.sign(p.x - t.x); if (b !== t.bend) { t.bend = b; hands(); }
+  const b = Math.max(0, Math.min(2, (Math.abs(p.u - t.u) - 14) / p.w * 2));
+  t.side = Math.sign(p.u - t.u); if (b !== t.bend) { t.bend = b; hands(); }
 });
 for (const n of ['pointerup', 'pointercancel']) canvas.addEventListener(n, ev => { if (touches.delete(ev.pointerId)) hands(); });
-function showChord() { for (const b of $('chords').children) b.classList.toggle('on', +b.dataset.c === chord); }
-function playChord(c) { halt(); if (c >= 0) chord = c; showChord(); send('chord', c, palm); }
-$('chords').addEventListener('pointerdown', ev => { const b = ev.target.closest('button'); if (b) playChord(+b.dataset.c); });
-$('chords').addEventListener('click', ev => { if (ev.detail === 0) { const b = ev.target.closest('button'); if (b) playChord(+b.dataset.c); } });
+function playChord(c) { halt(); if (building && c !== slot) build(false); slot = c; showChords(); strumAll(true); }
+function chordKey(b) { if (b.id !== 'change') playChord(+b.dataset.c); }
+$('chords').addEventListener('pointerdown', ev => { const b = ev.target.closest('button'); if (b) { ev.preventDefault(); chordKey(b); } });
+$('chords').addEventListener('click', ev => {
+  const b = ev.target.closest('button'); if (!b) return;
+  if (b.id === 'change') { if (building) build(false); else { halt(); showChords(); $('pick').showModal(); } } else if (ev.detail === 0) chordKey(b);
+});
 function showPos() {
-  const l = frets(); $('pos').textContent = playing ? 'Todas' : way() === 3 ? '5, 7, 12' : `${l[1]} a ${l.at(-1)}`;
-  $('up').disabled = $('down').disabled = playing || way() === 3;
+  const l = frets(); $('pos').textContent = playing ? T.all : bells() ? '5, 7, 12' : T.from(l[1], l.at(-1));
+  $('up').disabled = $('down').disabled = playing || bells(); $('up').textContent = wide ? '◀' : '▲'; $('down').textContent = wide ? '▶' : '▼';
 }
-const move = d => { base = Math.max(0, Math.min(22 - SHOWN, base + d)); showPos(); };
+const move = d => { base = Math.max(0, Math.min(22 - shown, base + d)); showPos(); };
 // Browsers drop the click that comes right after a swipe, so these answer when the finger lands; click is left for the keyboard.
 function press(id, f) { $(id).addEventListener('pointerdown', f); $(id).addEventListener('click', ev => { if (ev.detail === 0) f(); }); }
 press('up', () => move(-4)); press('down', () => move(4));
 for (const [n, on] of [['pointerdown', true], ['pointerup', false], ['pointercancel', false], ['pointerleave', false]])
   $('vib').addEventListener(n, () => { vibrato = on; $('vib').classList.toggle('on', on); hands(); });
-press('bend', () => { bending = !bending; $('bend').setAttribute('aria-pressed', bending); say(bending ? 'Bend ligado: arraste a corda para o lado' : 'Passe o dedo pelas cordas para dedilhar o acorde'); });
+press('bend', () => { bending = !bending; $('bend').setAttribute('aria-pressed', bending); say(bending ? T.bendon : T.hint); });
 press('palm', () => { palm ^= 1; $('palm').setAttribute('aria-pressed', !!palm); });
 press('stop', () => { send('silence'); if (playing) musicOver(); });
 for (const n of ['touchend', 'click']) document.addEventListener(n, () => { if (ctx) wake(); }, true);
 document.addEventListener('visibilitychange', () => { if (document.hidden) hush.pause(); });
-$('help').onclick = async () => { if (!ctx) start(); $('check').showModal(); report(); };
+$('lang').onclick = () => { lang = lang === 'pt' ? 'en' : 'pt'; keep('lang', lang); speak(); };
+$('help').onclick = () => { if (!ctx) start(); $('check').showModal(); report(); };
 $('shut').onclick = () => $('check').close();
 $('t1').onclick = () => { if (!ctx) return; const o = ctx.createOscillator(), v = ctx.createGain(); v.gain.value = .25; o.frequency.value = 660; o.connect(v).connect(ctx.destination); o.start(); o.stop(ctx.currentTime + .6); };
-$('t2').onclick = () => { beep.src ||= wav(880, .6); beep.currentTime = 0; beep.play().catch(e => facts.error = 'arquivo: ' + e.name); };
-let stream = null;
+$('t2').onclick = () => { beep.src ||= wav(880, .6); beep.currentTime = 0; beep.play().catch(e => facts.error = e.name); };
 $('t3').onclick = () => {                                    // the guitar as a stream in an audio element; again to go back
   if (!ctx) return;
   if (stream) { master.disconnect(stream); master.connect(ctx.destination); other.pause(); other.srcObject = stream = null; }
-  else { stream = ctx.createMediaStreamDestination(); master.disconnect(ctx.destination); master.connect(stream); other.srcObject = stream.stream; other.play().catch(e => facts.error = 'alternativa: ' + e.name); }
-  $('t3').textContent = stream ? '3. Desligar a saída alternativa' : '3. Ligar a saída alternativa e tocar';
-  send('chord', 0, 0);
+  else { stream = ctx.createMediaStreamDestination(); master.disconnect(ctx.destination); master.connect(stream); other.srcObject = stream.stream; other.play().catch(e => facts.error = e.name); }
+  $('t3').textContent = stream ? T.t3off : T.t3on; strumAll(true);
 };
 $('go').onclick = start; $('guitar').onchange = newGuitar; $('pickup').onchange = $('amp').onchange = plug; $('way').onchange = showPos;
 $('piece').onchange = async () => {
   if ($('piece').value === '') return halt();
-  const n = +$('piece').value; if (!ctx || ctx.state !== 'running') await start();
-  playing = true; showPos(); send('music', n); say('Toque no braço para parar a peça');
+  const n = +$('piece').value; if (building) build(false); if (!ctx || ctx.state !== 'running') await start();
+  playing = true; showPos(); send('music', n); say(T.touchstop);
 };
 addEventListener('keydown', ev => {
-  if (ev.repeat || ev.target.closest('select,button') || !$('cover').hidden) return;
-  if (ev.key >= '1' && ev.key <= '8') playChord(ev.key - 1); else if (ev.key === ' ') { ev.preventDefault(); playChord(-1); }
+  if (ev.repeat || ev.target.closest('select,button,dialog') || !$('cover').hidden) return;
+  if (ev.key >= '1' && ev.key <= '8') playChord(ev.key - 1); else if (ev.key === ' ') { ev.preventDefault(); halt(); strumAll(!down); }
 });
 document.addEventListener('contextmenu', ev => ev.preventDefault());
 
 // ---- Drawing -----------------------------------------------------------------
 let W = 0, H = 0;
-const still = matchMedia('(prefers-reduced-motion: reduce)');
-const size = new ResizeObserver(() => { const d = Math.min(3, devicePixelRatio || 1); W = canvas.clientWidth; H = canvas.clientHeight; canvas.width = W * d; canvas.height = H * d; g.setTransform(d, 0, 0, d, 0, 0); });
-size.observe(canvas);
-function dot(x, y, r, fill, text) { g.fillStyle = fill; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); if (text) { g.fillStyle = '#1b0508'; g.font = '700 14px "Barlow Semi Condensed",sans-serif'; g.fillText(text, x, y + 1); } }
+const still = matchMedia('(prefers-reduced-motion: reduce)'), lying = matchMedia('(orientation:landscape) and (min-width:560px)');
+function measure() {
+  const d = Math.min(3, devicePixelRatio || 1); W = canvas.clientWidth; H = canvas.clientHeight; canvas.width = W * d; canvas.height = H * d; g.setTransform(d, 0, 0, d, 0, 0);
+  wide = lying.matches; shown = wide ? Math.max(6, Math.min(14, Math.floor((W - PAD) / 56) - 1)) : SHOWN; move(0);
+}
+const size = new ResizeObserver(measure); size.observe(canvas);
+const at = (u, v) => wide ? [v, H - u] : [u, v];
+function box(u, v, w, h, fill) { const [x, y] = at(u, v); g.fillStyle = fill; if (wide) g.fillRect(x, y - w, h, w); else g.fillRect(x, y, w, h); }
+function text(s, u, v, fill, font) { g.fillStyle = fill; g.font = font + ' "Barlow Semi Condensed",sans-serif'; g.fillText(s, ...at(u, v)); }
+function dot(u, v, r, fill, s) { g.fillStyle = fill; g.beginPath(); g.arc(...at(u, v), r, 0, 7); g.fill(); if (s) text(s, u, v, '#1b0508', '700 14px'); }
+function ring(u, v, r, colour) { g.strokeStyle = colour; g.lineWidth = 2; g.beginPath(); g.arc(...at(u, v), r, 0, 7); g.stroke(); }
 function draw(time) {
   requestAnimationFrame(draw); if (!W) return;
-  const list = frets(), neck = H - PAD, h = neck / list.length, cw = W / 6, all = playing;
+  const across = wide ? H : W, along = wide ? W : H, list = frets(), neck = along - PAD, h = neck / list.length, cw = across / 6, all = playing, touch = bells() && !all, c = chord();
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  const wood = g.createLinearGradient(0, 0, W, 0); wood.addColorStop(0, '#3a2018'); wood.addColorStop(.5, '#2b1711'); wood.addColorStop(1, '#1c0e0a');
+  const wood = g.createLinearGradient(...at(0, 0), ...at(across, 0)); wood.addColorStop(0, '#3a2018'); wood.addColorStop(.5, '#2b1711'); wood.addColorStop(1, '#1c0e0a');
   g.fillStyle = wood; g.fillRect(0, 0, W, H);
   list.forEach((f, i) => {
-    const y = i * h, mid = y + h / 2;
-    if (f === 0) { g.fillStyle = '#4a0c14'; g.fillRect(0, 0, W, h - 4); g.fillStyle = '#efe2cb'; g.fillRect(0, h - 6, W, 6); }
+    const v = i * h, mid = v + h / 2;
+    if (f === 0) { box(0, 0, across, h - 4, '#4a0c14'); box(0, h - 6, across, 6, '#efe2cb'); }
     else {
-      if (way() !== 3 || all) {
+      if (!touch) {
         const r = Math.min(8, h * .2);
-        if (f % 12 === 0) { dot(cw * 2, mid, r, '#d9cfc0'); dot(cw * 4, mid, r, '#d9cfc0'); } else if ([3, 5, 7, 9, 15, 17, 19, 21].includes(f)) dot(W / 2, mid, r, '#d9cfc0');
+        if (f % 12 === 0) { dot(cw * 2, mid, r, '#d9cfc0'); dot(cw * 4, mid, r, '#d9cfc0'); } else if ([3, 5, 7, 9, 15, 17, 19, 21].includes(f)) dot(across / 2, mid, r, '#d9cfc0');
       }
-      g.fillStyle = '#0006'; g.fillRect(0, y + h, W, 3); g.fillStyle = '#c9c4bb'; g.fillRect(0, y + h - 2, W, 3);
+      box(0, v + h, across, 3, '#0006'); box(0, v + h - 2, across, 3, '#c9c4bb');
     }
-    if (!all || f % 3 === 0) { g.fillStyle = '#ffffffb0'; g.font = '600 13px "Barlow Semi Condensed",sans-serif'; g.fillText(f, 9, mid); }
+    if (!all || f % 3 === 0) text(f, 9, mid, '#ffffffb0', '600 13px');
   });
-  g.fillStyle = '#ead2b4'; g.fillRect(0, neck, W, PAD);
+  box(0, neck, across, PAD, '#ead2b4');
   for (let s = 0; s < 6; ++s) {
-    const x = cw * (s + .5), lev = Math.min(1, Math.sqrt(strings[2 * s + 1] || 0)), f = strings[2 * s], row = list.indexOf(f), from = row > 0 ? (row + .6) * h : 0;
+    const u = cw * (s + .5), lev = Math.min(1, Math.sqrt(strings[2 * s + 1] || 0)), f = strings[2 * s], row = list.indexOf(f), from = row > 0 ? (row + .6) * h : 0;
     let push = 0; for (const t of touches.values()) if (t.string === s && t.bend) push = t.bend * cw * .22 * t.side;
     const sway = still.matches ? 0 : Math.sin(time * (.09 + s * .013)) * lev * 5;
-    g.lineWidth = 4.2 - s * .5; g.strokeStyle = '#0007'; g.beginPath(); g.moveTo(x + 3, 0); g.lineTo(x + 3, H); g.stroke();
+    g.lineWidth = 4.2 - s * .5; g.strokeStyle = '#0007'; g.beginPath(); g.moveTo(...at(u + (wide ? -3 : 3), 0)); g.lineTo(...at(u + (wide ? -3 : 3), along)); g.stroke();
     g.strokeStyle = lev > .12 ? '#93dcc8' : s < 3 ? '#c9a36a' : '#dcdcdc';
-    g.beginPath(); g.moveTo(x, 0); g.lineTo(x + push, from); g.quadraticCurveTo(x + push + sway * 2, (from + H) / 2, x, H); g.stroke();
-    if (!all && way() !== 3 && ask) { const c = ask.e.chordFret(chord, s), at = list.indexOf(c); if (at > 0) { g.strokeStyle = '#ead2b4'; g.lineWidth = 2; g.beginPath(); g.arc(x, (at + .5) * h, 13, 0, 7); g.stroke(); } else if (c < 0) { g.fillStyle = '#5c1019'; g.fillText('×', x, neck + 14); } }
-    if (lev > .12 && row >= 0 && (f > 0 || all)) dot(x + push, (row + .5) * h, all ? Math.min(10, h * .45) : 17, '#93dcc8', all ? '' : f);
-    if (way() === 3 && !all) list.forEach((_, i) => { g.strokeStyle = '#93dcc8'; g.lineWidth = 2; g.beginPath(); g.arc(x, (i + .5) * h, 15, 0, 7); g.stroke(); });
+    g.beginPath(); g.moveTo(...at(u, 0)); g.lineTo(...at(u + push, from)); g.quadraticCurveTo(...at(u + push + sway * 2, (from + along) / 2), ...at(u, along)); g.stroke();
+    const place = all || touch ? -1 : list.indexOf(c[s]);
+    if (building) { if (place >= 0) dot(u, (place + .5) * h, 15, '#ead2b4', String(c[s])); } else if (place > 0) ring(u, (place + .5) * h, 13, '#ead2b4');
+    if (!building && lev > .12 && row >= 0 && (f > 0 || all)) dot(u + push, (row + .5) * h, all ? Math.min(10, h * .45) : Math.min(17, cw * .46), '#93dcc8', all ? '' : String(f));
+    if (touch) list.forEach((_, i) => ring(u, (i + .5) * h, 15, '#93dcc8'));
   }
-  g.fillStyle = '#ead2b4'; g.fillRect(0, H - 26, W, 26);
-  g.fillStyle = '#5c1019'; g.font = '700 15px "Barlow Semi Condensed",sans-serif';
-  g.fillText('Cordas do acorde ' + (ask ? ask.text(ask.e.chordName(chord)) : ''), W / 2, H - 13);
+  if (!all && !touch) for (let s = 0; s < 6; ++s) if (c[s] < 0) { box(cw * (s + .5) - 9, neck + 6, 18, 18, '#ead2b4'); text('×', cw * (s + .5), neck + 15, '#5c1019', '700 19px'); }
+  box(0, along - 28, across, 28, '#ead2b4');
+  if (wide) { g.save(); g.translate(...at(across / 2, along - 13)); g.rotate(-Math.PI / 2); g.fillStyle = '#5c1019'; g.font = '700 15px "Barlow Semi Condensed",sans-serif'; g.fillText(T.strings + title(slots[slot]), 0, 0); g.restore(); }
+  else text(T.strings + title(slots[slot]), across / 2, along - 13, '#5c1019', '700 15px');
 }
-showPos(); requestAnimationFrame(draw); load();
+loadChords(); speak(); measure(); requestAnimationFrame(draw); load();
 }
 </script>
 </body>

@@ -1,0 +1,31 @@
+// Everything the page says, in the two languages. The keys are the same in both.
+const WORDS = {
+  pt: {
+    code: 'pt-BR', title: 'Strings no celular', guitar: 'Guitarra', piece: 'Ouvir uma peça', choose: 'Escolher', solo: 'Solo de rock', pickup: 'Captador', amp: 'Amplificador', clean: 'Limpo', gain: 'Alto ganho',
+    way: 'Técnica', plain: 'Palheta', legato: 'Ligado', natural: 'Harmônico natural', artificial: 'Harmônico artificial', neck: 'Braço da guitarra: toque numa casa para tocar a nota',
+    intro: 'Toque numa casa para ouvir a nota. Passe o dedo pelas cordas para dedilhar o acorde.', silent: 'Tire o iPhone do modo silencioso.',
+    lower: 'Casas mais graves', higher: 'Casas mais agudas', palm: 'Palma', stop: 'Parar', language: 'Switch to English', nosound: 'Sem som?',
+    loading: 'Carregando', failed: 'Falhou', start: 'Começar', starting: 'Ligando', resume: 'Continuar', again: 'Tentar de novo', noload: 'Não consegui carregar o som: ', nostart: 'O som não ligou: ',
+    load: n => `Som ligado, usando ${n}% de um núcleo do processador`, hint: 'Passe o dedo pelas cordas para dedilhar o acorde', bendon: 'Bend ligado: arraste a corda para o lado', touchstop: 'Toque no braço para parar a peça',
+    notes: ['Mi', 'Fá', 'Fá#', 'Sol', 'Sol#', 'Lá', 'Lá#', 'Si', 'Dó', 'Dó#', 'Ré', 'Ré#'], fret: f => `, casa ${f}`, open: ', corda solta', over: f => `, harmônico sobre a casa ${f}`, chord: 'Acorde ', strings: 'Cordas do acorde ', all: 'Todas', from: (a, b) => `${a} a ${b}`,
+    pickups: { none: 'Sem captador', neck: 'Braço', middle: 'Meio', bridge: 'Ponte', both: 'Os dois', 'neck + middle': 'Braço + meio', 'middle + bridge': 'Meio + ponte', 'both, out of phase': 'Os dois, fora de fase' },
+    change: 'Trocar acorde', done: 'Pronto', chordAt: (n, c) => `Acorde ${n}: ${c}`, major: 'maior', mine: 'Meu', set: 'Trocar os oito de uma vez', build: 'Montar no braço', building: 'toque nas casas; repita para tirar',
+    sets: { start: 'Do início', blues: 'Blues' }, key: k => `Tom de ${k}`,
+    tests: 'Toque nos três botões e veja quais fazem barulho.', t1: '1. Bipe simples', t2: '2. Bipe por arquivo', t3on: '3. Ligar a saída alternativa e tocar', t3off: '3. Desligar a saída alternativa', back: 'Voltar a tocar',
+    separate: 'separado', inpage: 'na página', report: r => `Áudio: ${r.audio}\nMotor: ${r.engine}${r.other ? ', saída alternativa' : ''}, nível ${r.level}\nModo de música: ${r.hush}, sessão ${r.session}\nErro: ${r.error}`,
+  },
+  en: {
+    code: 'en', title: 'Strings on your phone', guitar: 'Guitar', piece: 'Hear a piece', choose: 'Choose', solo: 'Rock solo', pickup: 'Pickup', amp: 'Amplifier', clean: 'Clean', gain: 'High gain',
+    way: 'Technique', plain: 'Pick', legato: 'Legato', natural: 'Natural harmonic', artificial: 'Artificial harmonic', neck: 'Guitar neck: tap a fret to play the note',
+    intro: 'Tap a fret to hear the note. Swipe across the strings to strum the chord.', silent: 'On an iPhone, turn silent mode off.',
+    lower: 'Lower frets', higher: 'Higher frets', palm: 'Palm', stop: 'Stop', language: 'Mudar para português', nosound: 'No sound?',
+    loading: 'Loading', failed: 'Failed', start: 'Start', starting: 'Starting', resume: 'Continue', again: 'Try again', noload: 'Could not load the sound: ', nostart: 'The sound did not start: ',
+    load: n => `Sound on, using ${n}% of one processor core`, hint: 'Swipe across the strings to strum the chord', bendon: 'Bend on: drag the string sideways', touchstop: 'Tap the neck to stop the piece',
+    notes: ['E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B', 'C', 'C#', 'D', 'D#'], fret: f => `, fret ${f}`, open: ', open string', over: f => `, harmonic over fret ${f}`, chord: 'Chord ', strings: 'Strings of ', all: 'All', from: (a, b) => `${a} to ${b}`,
+    pickups: { none: 'No pickup', neck: 'Neck', middle: 'Middle', bridge: 'Bridge', both: 'Both', 'neck + middle': 'Neck + middle', 'middle + bridge': 'Middle + bridge', 'both, out of phase': 'Both, out of phase' },
+    change: 'Change chord', done: 'Done', chordAt: (n, c) => `Chord ${n}: ${c}`, major: 'major', mine: 'Mine', set: 'Change all eight at once', build: 'Build it on the neck', building: 'tap the frets; again to take out',
+    sets: { start: 'As at first', blues: 'Blues' }, key: k => `Key of ${k}`,
+    tests: 'Tap the three buttons and see which ones make a sound.', t1: '1. Plain beep', t2: '2. Beep from a file', t3on: '3. Turn on the other output and play', t3off: '3. Turn off the other output', back: 'Back to playing',
+    separate: 'separate', inpage: 'in the page', report: r => `Audio: ${r.audio}\nEngine: ${r.engine}${r.other ? ', other output' : ''}, level ${r.level}\nMusic mode: ${r.hush}, session ${r.session}\nError: ${r.error}`,
+  },
+};

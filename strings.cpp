@@ -967,9 +967,9 @@ static void screenWrite(const std::string& s) {
 #endif
 }
 
-struct Size { int columns = 80, rows = 24; };
-static Size terminalSize() {
-    Size s;
+struct WindowSize { int columns = 80, rows = 24; };
+static WindowSize terminalSize() {
+    WindowSize s;
 #if defined(_WIN32)
     CONSOLE_SCREEN_BUFFER_INFO b;
     if (GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &b)) s = {b.srWindow.Right - b.srWindow.Left + 1, b.srWindow.Bottom - b.srWindow.Top + 1};
@@ -1623,7 +1623,7 @@ static int runLive() {
     Clock::time_point pressed[128]{}, drawn{}, soloEnds{}; double out = 0;
     enum { SOLO, GREEN, STUDY_3, CALETA_6 }; int piece = SOLO;                 // the music that plays by itself
     static const char* const PIECES[4] = {"Solo", "Greensleeves (/ again: Carcassi)", "Carcassi, op. 60 no. 3 (/ again: Albeniz)", "Albeniz, Rumores de la Caleta"};
-    Size size;
+    WindowSize size;
     while (!g_quit) {
         const Setup before = now; const int count = static_cast<int>(guitars().size());
         for (int k : con.poll()) {
@@ -1670,7 +1670,7 @@ static int runLive() {
             v.out = out; const bool playing = drawn < soloEnds; v.solo = playing && piece == SOLO; v.tune = playing && piece != SOLO;
             if (!playing && label == PIECES[piece]) label.clear();
             for (int k = 0; k < 128; ++k) v.lit[k] = drawn - pressed[k] < std::chrono::milliseconds(180);
-            const Size was = size; size = terminalSize();
+            const WindowSize was = size; size = terminalSize();
             std::string text = size.columns < 80 || size.rows < 24 ? "\x1b[H\x1b[J  Please make the window at least 80 x 24." : screen(v);
             if (size.columns != was.columns || size.rows != was.rows) text = "\x1b[2J" + text;
             if (text != shown) { screenWrite(text); shown = text; }

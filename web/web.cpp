@@ -12,7 +12,6 @@ static constexpr int QUANTUM = 128;
 static float out[2 * QUANTUM];
 static std::unique_ptr<Stage> stage;
 static Setup wanted; static double wantedGain = 1; static bool change = false;
-static Hand hand;
 static double now = 0, busyUntil = 0, quiet = 0;                     // seconds
 
 static std::unique_ptr<Rig> rigWith(const Setup& s, double gain) { auto r = std::make_unique<Rig>(s); r->gain = gain; return r; }
@@ -29,8 +28,6 @@ API int guitarAcoustic(int g) { return guitars()[g].acoustic; }
 API int guitarStart(int g) { return guitars()[g].start; }
 API int positionCount(int g) { return static_cast<int>(guitars()[g].positions.size()); }
 API const char* positionName(int g, int p) { return guitars()[g].positions[p].name; }
-API const char* chordName(int c) { return CHORDS[c].name; }
-API int chordFret(int c, int string) { return CHORDS[c].frets[string]; }
 // liveRig() plays half a second to find the level: too slow for the audio thread, so the page does it.
 API double gainOf(int g, int p, int a) { return liveRig({g, p, a})->gain; }
 
@@ -45,9 +42,12 @@ API void note(int string, int fret, double strength, int way, int palm) {
     const Way w = static_cast<Way>(way);
     add({{0, string, fret, strength, palm && (w == Way::Plain || w == Way::Legato) ? PALM : 1, w != Way::Slide, 0, 0, w}});
 }
-API void chord(int c, int palm) {
-    hand.damped = palm; hand.bells = Bells::Off;
-    std::string label; add(hand.play(c < 0 ? ' ' : '1' + c, label));
+// Frets from the 6th string to the 1st; -1 = not played. As strong and as fast as Hand plays them.
+API void chord(int a, int b, int c, int d, int e, int f, int down, int palm) {
+    const Frets frets{a, b, c, d, e, f}; Score s;
+    for (int i = 0; i < 6; ++i) if (frets[i] < 0) s.push_back({0, i, 0, 0, 0, false});
+    strum(s, 0, frets, down ? 0.6 : 0.45, down, palm ? PALM : 1, 0.009);
+    add(s);
 }
 API void hush(int string) { add({{0, string, 0, 0, 0, false}}); }
 API void silence() {

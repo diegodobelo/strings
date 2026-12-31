@@ -162,15 +162,17 @@ GitHub runs `--test` on Windows, Linux and macOS on every push (`.github/workflo
 
 ### The browser version, `web/`
 
-The same engine as WebAssembly, played by touch at https://diegodobelo.github.io/strings/. The page is in Portuguese.
+The same engine as WebAssembly, played by touch at https://diegodobelo.github.io/strings/. The page is in Portuguese and English.
 
 | File | What it does |
 |---|---|
-| `web.cpp` | Includes `strings.cpp` as it is and gives JavaScript a few functions. It uses `Stage`, `Rig`, `Hand`, `liveRig()`, `CHORDS` and the pieces: a change to those can break it, and `--test` will not notice, so build it too |
+| `web.cpp` | Includes `strings.cpp` as it is and gives JavaScript a few functions. It uses `Stage`, `Rig`, `strum()`, `liveRig()` and the pieces: a change to those can break it, and `--test` will not notice, so build it too |
 | `build.sh` | Makes `strings.wasm`, which git ignores. Needs Emscripten (7.0.5 in the workflow) |
 | `engine.js` | Starts `strings.wasm`; loaded by the page and by the audio thread |
 | `worklet.js` | The audio thread |
-| `index.html` | The page: drawing, touch, and a sound check behind "Sem som?" |
+| `index.html` | The page: drawing, touch, and a sound check behind "Sem som?". The neck stands up or lies down with the screen |
+| `chords.js` | The chord shapes, their names and the ready-made sets. The page has its own chords, not `CHORDS` |
+| `words.js` | Every text in both languages: a new one goes in both |
 
 To try it, run `web/build.sh` and serve the folder: `python3 -m http.server -d web`. Opened as a file it does not load.
 `.github/workflows/pages.yml` builds and publishes it when `web/` or `strings.cpp` changes on `main`, so **a push to `main` is public at once**.
@@ -244,6 +246,7 @@ No suitable recordings of a Telecaster or a Les Paul were found.
 - Artificial harmonics: single notes are up to 8 dB louder or quieter than the real ones, whose player varies too.
 - Pinch harmonics: the squeal is 4 to 6 dB weaker than the real one from 0.2 to 0.5 s. On strings 1 to 3 of Measured Horns they are 8 to 15 dB quieter than plain notes, because of its dark pickup; 3 to 7 dB on the other electrics (real: 0 to 4).
 - No amplifier feedback.
+- macOS did not compile until after 1.14.0, because Apple's headers already have a type called `Size`.
 - Linux and macOS: GitHub builds the program and runs `--test` there, but nobody has played it live on them.
 - The browser version was heard on one iPhone. Its volume cannot be changed on the page, and only `1` to `8` and `Space` work on a keyboard.
 

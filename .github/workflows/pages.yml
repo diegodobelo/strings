@@ -36,7 +36,7 @@ jobs:
           source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
           web/build.sh
           mkdir site
-          cp web/index.html web/engine.js web/worklet.js web/strings.wasm LICENSE LICENSE-firing-order site/
+          cp web/index.html web/engine.js web/worklet.js web/chords.js web/words.js web/strings.wasm LICENSE LICENSE-firing-order site/
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
