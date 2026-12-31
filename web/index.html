@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Strings no celular</title>
-<meta name="claude:search" content="A playable guitar simulator for phones, in Portuguese. Tap frets on a large upright neck to pick notes, drag along a string to slide, drag sideways to bend, tap chord buttons or swipe across the strings to strum. Twelve acoustic and electric guitars with pickups, amplifier and harmonics, on a cherry red ground. Also known as a virtual guitar or guitar synthesizer.">
+<meta name="claude:search" content="A playable guitar simulator for phones, in Portuguese. Tap frets on a large upright neck to pick notes, drag along a string to slide, swipe across the strings to play them all, switch on bend to push a string sideways, tap chord buttons or strum the chosen chord on a strip. Twelve acoustic and electric guitars with pickups, amplifier and harmonics, on a cherry red ground. Also known as a virtual guitar or guitar synthesizer.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&display=swap">
 <style>
@@ -55,9 +55,9 @@ dialog h2{margin:0 0 8px;font-size:22px}dialog p{margin:0 0 10px;line-height:1.3
   <div id="neckbox"><canvas id="neck" aria-label="Braço da guitarra: toque numa casa para tocar a nota"></canvas></div>
   <div id="side">
     <button id="up" aria-label="Casas mais graves">▲</button><div id="pos"></div><button id="down" aria-label="Casas mais agudas">▼</button>
-    <button id="vib">Vibrato</button><button id="palm" aria-pressed="false">Palma</button><button id="stop">Parar</button>
+    <button id="bend" aria-pressed="false">Bend</button><button id="vib">Vibrato</button><button id="palm" aria-pressed="false">Palma</button><button id="stop">Parar</button>
   </div>
-  <div id="cover"><p>Toque nas casas. Arraste para cima ou para baixo para deslizar, e para o lado para fazer bend.</p><button id="go" disabled>Carregando</button><p>Tire o iPhone do modo silencioso.</p></div>
+  <div id="cover"><p>Toque nas casas ou passe o dedo por todas as cordas. Arraste ao longo de uma corda para deslizar.</p><button id="go" disabled>Carregando</button><p>Tire o iPhone do modo silencioso.</p></div>
 </div>
 <div class="row" id="chords"></div>
 <div id="foot"><p id="msg" role="status">Passe o dedo na faixa clara para dedilhar o acorde</p><button id="help">Sem som?</button></div>
@@ -73,8 +73,8 @@ dialog h2{margin:0 0 8px;font-size:22px}dialog p{margin:0 0 10px;line-height:1.3
 const $ = id => document.getElementById(id), canvas = $('neck'), g = canvas.getContext('2d');
 const PICKUPS = { none: 'Sem captador', neck: 'Braço', middle: 'Meio', bridge: 'Ponte', both: 'Os dois', 'neck + middle': 'Braço + meio', 'middle + bridge': 'Meio + ponte', 'both, out of phase': 'Os dois, fora de fase' };
 const AMP = ['limpo', 'crunch', 'alto ganho'], NOTES = ['Mi', 'Fá', 'Fá#', 'Sol', 'Sol#', 'Lá', 'Lá#', 'Si', 'Dó', 'Dó#', 'Ré', 'Ré#'], OPEN = [0, 5, 10, 15, 19, 24];
-const SHOWN = 6, PAD = 78;                                 // frets on the screen; height of the strumming strip
-let ask, bytes, ctx, send = () => {}, base = 0, chord = 0, palm = 0, vibrato = false, playing = false, endTimer, strings = new Array(12).fill(0), gains = {}, starting = false;
+const SHOWN = 6, PAD = 104;                                 // frets on the screen; height of the strumming strip
+let ask, bytes, ctx, send = () => {}, base = 0, chord = 0, palm = 0, bending = false, vibrato = false, playing = false, endTimer, strings = new Array(12).fill(0), gains = {}, starting = false;
 const touches = new Map(), say = t => $('msg').textContent = t;
 
 // ---- Sound -------------------------------------------------------------------
@@ -209,8 +209,17 @@ canvas.addEventListener('pointermove', ev => {
   const t = touches.get(ev.pointerId); if (!t) return;
   const p = spot(ev);
   if (t.pad) { while (t.string !== p.string) { t.string += Math.sign(p.string - t.string); strum(t.string); } return; }
-  if (way() === 3 || t.fret === 0) return;
-  if (p.row !== t.row && p.row > 0 && Math.abs(p.at - t.row - 0.5) > 0.65) { t.row = p.row; t.fret = p.list[p.row]; send('note', t.string, t.fret, 0, 1, 0); }
+  // The row only changes well past the fret, so a swipe that is not quite level stays on it.
+  const moved = p.row !== t.row && Math.abs(p.at - t.row - 0.5) > 0.65;
+  if (!bending && p.string !== t.string) {                  // across the strings: each one sounds as the finger passes
+    if (moved) { t.row = p.row; t.fret = p.list[p.row]; }
+    t.swiped = true;
+    while (t.string !== p.string) { t.string += Math.sign(p.string - t.string); pick(t.string, t.fret); }
+    return;
+  }
+  if (way() === 3 || t.fret === 0 || t.swiped) return;
+  if (moved && p.row > 0) { t.row = p.row; t.fret = p.list[p.row]; send('note', t.string, t.fret, 0, 1, 0); }
+  if (!bending) return;
   const b = Math.max(0, Math.min(2, (Math.abs(p.x - t.x) - 14) / p.w * 2));
   t.side = Math.sign(p.x - t.x); if (b !== t.bend) { t.bend = b; hands(); }
 });
@@ -224,11 +233,14 @@ function showPos() {
   $('up').disabled = $('down').disabled = playing || way() === 3;
 }
 const move = d => { base = Math.max(0, Math.min(22 - SHOWN, base + d)); showPos(); };
-$('up').onclick = () => move(-4); $('down').onclick = () => move(4);
+// Browsers drop the click that comes right after a swipe, so these answer when the finger lands; click is left for the keyboard.
+function press(id, f) { $(id).addEventListener('pointerdown', f); $(id).addEventListener('click', ev => { if (ev.detail === 0) f(); }); }
+press('up', () => move(-4)); press('down', () => move(4));
 for (const [n, on] of [['pointerdown', true], ['pointerup', false], ['pointercancel', false], ['pointerleave', false]])
   $('vib').addEventListener(n, () => { vibrato = on; $('vib').classList.toggle('on', on); hands(); });
-$('palm').onclick = () => { palm ^= 1; $('palm').setAttribute('aria-pressed', !!palm); };
-$('stop').onclick = () => { send('silence'); if (playing) musicOver(); };
+press('bend', () => { bending = !bending; $('bend').setAttribute('aria-pressed', bending); say(bending ? 'Bend ligado: arraste a corda para o lado' : 'Passe o dedo pelas cordas para tocar todas'); });
+press('palm', () => { palm ^= 1; $('palm').setAttribute('aria-pressed', !!palm); });
+press('stop', () => { send('silence'); if (playing) musicOver(); });
 for (const n of ['touchend', 'click']) document.addEventListener(n, () => { if (ctx) wake(); }, true);
 document.addEventListener('visibilitychange', () => { if (document.hidden) hush.pause(); });
 $('help').onclick = async () => { if (!ctx) start(); $('check').showModal(); report(); };
@@ -293,7 +305,7 @@ function draw(time) {
   }
   g.fillStyle = '#ead2b4'; g.fillRect(0, H - 26, W, 26);
   g.fillStyle = '#5c1019'; g.font = '700 15px "Barlow Semi Condensed",sans-serif';
-  g.fillText('Passe o dedo: ' + (ask ? ask.text(ask.e.chordName(chord)) : ''), W / 2, H - 13);
+  g.fillText('Dedilhar o acorde ' + (ask ? ask.text(ask.e.chordName(chord)) : ''), W / 2, H - 13);
 }
 showPos(); requestAnimationFrame(draw); load();
 }
