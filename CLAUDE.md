@@ -159,6 +159,7 @@ bash analysis/check.sh           # builds apart, runs the tests, compares the de
 When only a new guitar was added, the demos of the others must stay byte-identical.
 
 GitHub runs `--test` on Windows, Linux and macOS on every push (`.github/workflows/test.yml`). It does not compare the demos: only `check.sh` does.
+Each check starts from the same `strumHand`, so the result does not depend on which core runs what: before, one switch check failed now and then.
 
 ### The browser version, `web/`
 

@@ -391,13 +391,13 @@ using Score = std::vector<Event>;
 // Frets from the 6th (lowest) string to the 1st; -1 = not played.
 using Frets = std::vector<int>;
 
+static thread_local Rng strumHand;                                   // no two strums are quite alike
 static void strum(Score& s, double t, const Frets& c, double strength, bool down = true, double mute = 1, double spread = 0.011) {
-    static thread_local Rng hand;
     int k = 0;
     for (int i = 0; i < 6; ++i) {
         const int str = down ? i : 5 - i;
         if (c[str] < 0) continue;
-        s.push_back({t + k++ * spread * (0.8 + 0.4 * hand.uni()), str, c[str], strength * (0.85 + 0.3 * hand.uni()), mute, true});
+        s.push_back({t + k++ * spread * (0.8 + 0.4 * strumHand.uni()), str, c[str], strength * (0.85 + 0.3 * strumHand.uni()), mute, true});
     }
 }
 static void stop(Score& s, double t) { for (int i = 0; i < 6; ++i) s.push_back({t, i, 0, 0, 0, false}); }
@@ -2107,7 +2107,7 @@ static int selfTest() {
         for (int p = 0; p < static_cast<int>(guitars()[g].positions.size()); ++p)
             for (int a = 0; a < (guitars()[g].acoustic ? 1 : 3); ++a) jobs.push_back([g, p, a] { return testLive({g, p, a}, a == 1); });
     std::vector<Result> results(jobs.size());
-    inParallel(static_cast<int>(jobs.size()), [&](int i) { results[i] = jobs[i](); });
+    inParallel(static_cast<int>(jobs.size()), [&](int i) { strumHand = {}; results[i] = jobs[i](); });   // the same strums whichever core runs the job
     int failed = 0;
     for (const Result& r : results) { failed += !r.ok; std::puts(r.text.c_str()); }
     double cpu = 0; testLive(setup(4, 2), false, &cpu);               // alone, so the timing is fair
