@@ -171,8 +171,8 @@ The same engine as WebAssembly, played by touch at https://diegodobelo.github.io
 | `build.sh` | Makes `strings.wasm`, which git ignores. Needs Emscripten (7.0.5 in the workflow) |
 | `engine.js` | Starts `strings.wasm`; loaded by the page and by the audio thread |
 | `worklet.js` | The audio thread |
-| `index.html` | The page: drawing, touch, and a sound check behind "Sem som?". The neck stands up or lies down with the screen |
-| `chords.js` | The chord shapes, their names and the ready-made sets. The page has its own chords, not `CHORDS` |
+| `index.html` | The page: drawing, touch, and a sound check behind "Sem som?". The neck stands up or lies down with the screen. The chord chart is a second screen of the same page, at `#table` |
+| `chords.js` | The chord shapes, their fingers and names, the drawing of a chord box, and the ready-made sets. The page has its own chords, not `CHORDS` |
 | `words.js` | Every text in both languages: a new one goes in both |
 
 To try it, run `web/build.sh` and serve the folder: `python3 -m http.server -d web`. Opened as a file it does not load.

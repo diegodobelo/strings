@@ -17,12 +17,48 @@ const OPEN_SHAPES = {                                      // the ones every gui
   C: 'x32010', D: 'xx0232', G: '320003', Dm: 'xx0231', C7: 'x32310', D7: 'xx0212', G7: '320001', B7: 'x21202', Cmaj7: 'x32000', Dmaj7: 'xx0222',
   Gmaj7: '320002', Fmaj7: 'xx3210', Dm7: 'xx0211', Dsus2: 'xx0230', Dsus4: 'xx0233', Gsus4: '330013', D5: 'xx023x',
 };
+// Fingers of the fretting hand, 1 = index, for the same shapes. With the root on the 6th string: open, barred; on the 5th: open, barred.
+const FINGERS = {
+  '': ['023100', '134211', '-01230', '-12341'], m: ['023000', '134111', '-02310', '-13421'], 7: ['020100', '131211', '-02030', '-13141'], m7: ['020000', '131111', '-02010', '-13121'],
+  maj7: ['031200', '142311', '-02130', '-13241'], sus2: [, , '-01200', '-13411'], sus4: ['023400', '123411', '-01240', '-12341'], dim: [, , '-0132-', '-1243-'], 5: ['012---', '134---', '-012--', '-134--'],
+};
+const OPEN_FINGERS = {
+  C: '-32010', D: '--0132', G: '210003', Dm: '--0231', C7: '-32410', D7: '--0213', G7: '320001', B7: '-21304', Cmaj7: '-32000', Dmaj7: '--0123',
+  Gmaj7: '320001', Fmaj7: '--3210', Dm7: '--0211', Dsus2: '--0130', Dsus4: '--0134', Gsus4: '230014', D5: '--013-',
+};
 const STRING_NOTES = [4, 9, 2, 7, 11, 4];                  // counted from C
 function chordShape(root, kind) {
   const open = OPEN_SHAPES[ROOTS[root] + kind];
   if (open) return [...open].map(c => c === 'x' ? -1 : +c);
   const [, six, five] = KINDS[kind], a = (root + 8) % 12, b = (root + 3) % 12, up = (s, n) => s.map(f => f < 0 ? f : f + n);
   return six && a <= b ? up(six, a) : up(five, b);
+}
+function chordFingers(root, kind) {
+  const a = (root + 8) % 12, b = (root + 3) % 12, six = KINDS[kind][1] && a <= b;
+  return OPEN_FINGERS[ROOTS[root] + kind] || FINGERS[kind][six ? (a ? 1 : 0) : b ? 3 : 2];
+}
+// A chord box as an SVG: strings from the 6th on the left, four frets, and where they start when that is not the nut.
+function chordBox(frets, fingers) {
+  const X = s => 22 + 12 * s, high = Math.max(...frets), first = high <= 4 ? 1 : Math.min(...frets.filter(f => f > 0)), Y = f => 16 + 17 * (f - first) + 8.5;
+  let d = '';
+  for (let s = 0; s < 6; ++s) d += `<path d="M${X(s)} 16v68"/>`;
+  for (let f = 0; f <= 4; ++f) d += `<path d="M22 ${16 + 17 * f}h60"/>`;
+  d += first === 1 ? '<path class="nut" d="M21 15h62"/>' : `<text class="at" x="7" y="${Y(first) + 3.5}">${first}</text>`;
+  const bar = [0, 1, 2, 3, 4, 5].filter(s => fingers[s] === '1');
+  if (bar.length > 1) d += `<path class="bar" d="M${X(bar[0])} ${Y(frets[bar[0]])}H${X(bar.at(-1))}"/>`;
+  frets.forEach((f, s) => {
+    if (f <= 0) d += f < 0 ? `<text class="off" x="${X(s)}" y="11">×</text>` : `<circle class="open" cx="${X(s)}" cy="7" r="3"/>`;
+    else if (bar.length < 2 || fingers[s] !== '1' || s === bar[0]) d += `<circle class="dot" cx="${X(s)}" cy="${Y(f)}" r="5.8"/><text class="num" x="${X(s)}" y="${Y(f) + 3}">${fingers[s]}</text>`;
+  });
+  return `<svg viewBox="2 0 90 88" aria-hidden="true">${d}</svg>`;
+}
+// The notes as they are written in this chord: each tone has its own letter, so C minor has Eb and not D#. letters: the names from C to B.
+function spell(root, kind, letters) {
+  const LETTER = 'CDEFGAB', NATURAL = [0, 2, 4, 5, 7, 9, 11], step = { 0: 0, 2: 1, 3: 2, 4: 2, 5: 3, 6: 4, 7: 4, 10: 6, 11: 6 }, from = LETTER.indexOf(ROOTS[root][0]);
+  return KINDS[kind][0].map(t => {
+    const l = (from + step[t]) % 7, off = (root + t - NATURAL[l] + 18) % 12 - 6;
+    return letters[l] + (off < 0 ? 'b' : '#').repeat(Math.abs(off));
+  });
 }
 function chordNamed(name) {
   const root = ROOTS.indexOf(name.slice(0, /^.[#b]/.test(name) ? 2 : 1)), kind = name.slice(ROOTS[root].length);

@@ -17,7 +17,8 @@ On Linux and macOS, build it yourself.
 ## Play in the browser
 
 <https://diegodobelo.github.io/strings/> plays the same guitars on a phone, by touch, in English or Portuguese: tap a fret
-for a note, swipe across the strings to strum the chosen chord, drag along a string to slide. Choose from a list of chords or build your own on the neck. The page is in [web](web), and
+for a note, swipe across the strings to strum the chosen chord, drag along a string to slide. Choose from a list of chords or build your own on the neck.
+The [chord chart](https://diegodobelo.github.io/strings/#table) shows where the fingers go and plays each chord. The page is in [web](web), and
 `web/build.sh` builds it with [Emscripten](https://emscripten.org).
 
 ## Build and run
