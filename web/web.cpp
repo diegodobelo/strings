@@ -49,6 +49,7 @@ API void chord(int c, int palm) {
     hand.damped = palm; hand.bells = Bells::Off;
     std::string label; add(hand.play(c < 0 ? ' ' : '1' + c, label));
 }
+API void hush(int string) { add({{0, string, 0, 0, 0, false}}); }
 API void silence() {
     if (!stage) return;
     stage->clear(); busyUntil = now;
