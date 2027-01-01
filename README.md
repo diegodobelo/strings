@@ -48,6 +48,7 @@ Without Visual Studio the program is `build/strings`. Keep optimisation on.
 | `[` `]` | Slides the last note or chord two frets down or up |
 | `;` | Legato on or off: notes on a string that is ringing are hammered on or pulled off instead of picked |
 | `.` | Harmonics: natural, then artificial, then pinch, then off. Natural: `Q` to `Y` over fret 7, `A` to `H` over fret 12 and `Z` to `N` over fret 5, one key for each string; `1` to `8` and `Space` play all six strings over fret 12. Artificial: the single notes sound an octave higher, and chords stay as they are. Pinch: the single notes squeal, best on Metal Machine with high gain and `0` held for vibrato |
+| `\` | Tremolo: each note is picked again and again while you hold its key. Press `\` again for trills, which hammer on to the next note and pull off, and again to stop |
 | `,` | Plays a 36-second rock solo on the guitar you chose, using almost every technique here; again to stop, or play a note to take over |
 | `/` | Plays Greensleeves on the guitar you chose; again for a study by Matteo Carcassi, again for Rumores de la Caleta by Isaac Albéniz (4 minutes), and again to stop. Try them on Measured Nylon |
 | `Tab` | Palm damping on or off |
@@ -89,7 +90,7 @@ strings, the pick and the resonances of the wood come from
 Measured Nylon from Meta Nylon Guitar, in the same place (CC0). Measured Horns was worked out from
 the direct signal of [EG-IPT](https://zenodo.org/records/15205644), by Marco Fiorini, Nicolas Brochec,
 Joakim Borg and Riccardo Pasini (CC BY 4.0). The bends, the vibrato, the slides, the
-hammer-ons, the pull-offs, the harmonics and the palm damping of every guitar come from the same recordings. Measured Flats and the pinch harmonics were worked out from the direct signal of
+hammer-ons, the pull-offs, the tremolo, the trills, the harmonics and the palm damping of every guitar come from the same recordings. Measured Flats and the pinch harmonics were worked out from the direct signal of
 [Guitar-TECHS](https://zenodo.org/records/14963133), by Hegel Pedroza, Termeh Taheri, Wallace Abreu, Ryan Corey and Iran Roman (CC BY 4.0). They come close,
 but they are not identical. The program holds only the resulting numbers, none of the recordings.
 
@@ -109,6 +110,7 @@ To add one, copy an entry in `guitars()` in `strings.cpp` and change the numbers
 - **Bend and vibrato:** the round trip gets shorter while the string rings. Their speed and depth are those of a real Gibson SG.
 - **Slide:** the finger goes fret by fret along the ringing string and rubs a little of the note away.
 - **Hammer-on and pull-off:** the ringing string changes length at once, and the finger adds a small pluck of its own.
+- **Tremolo and trill:** in a tremolo the pick lies on the string just before each stroke and silences it, and the strokes are soft. A trill is a chain of light hammer-ons and pull-offs.
 - **Harmonics:** a finger touches the string half way, a third or a quarter along. Only the vibrations that stand still under it go on.
   In an artificial harmonic the string is also held at a fret, and the finger touches it half way from there to the bridge.
   In a pinch harmonic the thumb brushes the string right after the pick, about 8 cm from the bridge, so each fret squeals at a different harmonic.

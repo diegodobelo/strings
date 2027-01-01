@@ -245,6 +245,14 @@ static const Octave OCTAVE = {0.23, 0.33, 0.35, 0.15, 0.27};
 static const Octave PINCH = {0.43, 0.028, 1.5, 0.5, 0.47};           // place: of the pick, 1 = under the thumb; seconds: at 440 Hz, longer on low notes
 constexpr double THUMB_SIDE = 0.45;                                  // the thumb stops this part of the sideways swing, so some of the note itself goes on
 constexpr double THUMB = 8;                                          // the open string is this many times longer than the way from the bridge to the thumb
+// Both fitted to a real Gibson SG in EG-IPT. Tremolo: the pick goes back and forth on one note. Before each stroke it lies on the string and silences it; the strokes are soft and dull.
+// land: how long it lies there; hush: how fast the low E dies under it, in seconds to lose 60 dB (the higher the string, the faster); gap: from stroke to stroke.
+// strength: on the low E; lighter: how fast the hand gets lighter towards the thin strings. The strokes are equally dull on every string, so bright does not add to the brightness of the string.
+struct Strokes { double land, hush, strength, lighter, bright, gap; };
+static const Strokes TREMOLO = {0.026, 0.09, 0.40, 0.25, 0.16, 0.104};
+// A trill: one finger hammers and pulls, over and over, lighter than in a single hammer-on or pull-off. loss and strength: compared with those; first: how long the picked note lasts.
+struct Trill { double loss, strength, gap, first; };
+static const Trill TRILL = {0.34, 0.24, 0.090, 0.21};
 constexpr double PALM = 0.12;                                        // the value of mute that means the palm
 
 struct String {
@@ -320,15 +328,28 @@ struct String {
         if (at == to) resting = stepTime;                             // then the finger lies still again
     }
     // Hammer-on or pull-off: the ringing string changes length at once, and the finger adds a little pluck of its own.
-    void legato(int fret, double strength) {
+    void legato(int fret, double strength, double lossPart = 1) {
         if (fret == at) return;
         const Finger& h = fret > at ? HAMMER : PULL; const int frets = std::abs(fret - at), way = fret - at;
         note(fret, muted); glide = -way; resting = 0.01 * SR;
-        const double rub = std::pow(10, -h.loss / 20 * period / resting);
+        const double rub = std::pow(10, -h.loss * lossPart / 20 * period / resting);
         vert.gain *= rub; horiz.gain *= rub;
         pluckAt = std::pow(2, -frets / 12.0);                        // the place of the other fret, on the string as it is now
         const double pull = h.strength * strength; force += force > 50 ? -pull : pull;
         brighten(pull, h.bright);
+    }
+    // The pick comes back and lies on the ringing string. At fret, because the hand may have moved.
+    void land(int fret) {
+        note(fret, 0);
+        const double t = TREMOLO.hush * std::sqrt(82.41 / spec.freq), f = SR / period, B = spec.stiffness * std::pow(2, fret / 6.0);
+        vert.tune(f * 1.0001, B, t, t / 2, 0); horiz.tune(f * 0.9998, B, t, t / 2, 0);
+    }
+    // One stroke of a tremolo. A bend or a vibrato goes on through it.
+    void stroke(double strength) {
+        strength *= TREMOLO.strength * std::pow(82.41 / spec.freq, TREMOLO.lighter);
+        pluckAt = touching = vert.touch = horiz.touch = 0; scrape = strength;
+        force += force > 50 ? -strength : strength;
+        brighten(strength, TREMOLO.bright / spec.bright * (muted == PALM ? PALM_LOSS.bright : 1));
     }
     // A finger touches the open string over a fret: half way, a third or a quarter along. It leaves soon after the pluck.
     void harmonic(int fret) {
@@ -384,8 +405,9 @@ struct String {
 // way: how the note comes about. Slide and Legato need no pluck: the finger goes to this fret; with string -1, all strings played
 // last go up or down by this many frets. Legato with a pluck uses the pick only if the string is not ringing. Harmonic is a pluck of the open string, with a finger touching it over this fret.
 // Octave is an artificial harmonic: the note of the fret, sounding an octave higher. Pinch is the squeal of rock guitar.
-enum class Way { Plain, Slide, Legato, Harmonic, Octave, Pinch };
-struct Event { double t; int string, fret; double strength, mute; bool pluck; double bend = 0, vibrato = 0; Way way = Way::Plain; };
+// Tremolo and Trill go on for as long as the key is held; a Trill goes up by step frets and back (down, if step is negative).
+enum class Way { Plain, Slide, Legato, Harmonic, Octave, Pinch, Tremolo, Trill };
+struct Event { double t; int string, fret; double strength, mute; bool pluck; double bend = 0, vibrato = 0; Way way = Way::Plain; int step = 0; };
 using Score = std::vector<Event>;
 
 // Frets from the 6th (lowest) string to the 1st; -1 = not played.
@@ -543,13 +565,16 @@ public:
             str[i] = from.str[i]; str[i].coils = std::move(coils);
             latest[i] = from.latest[i]; fret[i] = from.fret[i]; level[i] = from.level[i]; bend[i] = from.bend[i]; vibrato[i] = from.vibrato[i]; rest[i] = from.rest[i]; bell[i] = from.bell[i];
         }
+        again = from.again; once = from.once; away = from.away; back = from.back;
         carryOn(from);
     }
     // Plays the notes the other one still had to play.
     void carryOn(const Player& from) {
         std::copy(from.next, from.next + 6, next); score = from.score; n = from.n; lastPluck = from.lastPluck;
     }
-    void clear() { score.clear(); for (Pending& p : next) p.t = -1; }
+    void clear() { score.clear(); for (Pending& p : next) p.t = -1; once.clear(); }
+    // While the key is held, a tremolo or a trill goes on.
+    void hold(bool on) { held = on; }
     StringView view(int i) const { return {fret[i], level[i], str[i].bendTo > 0, str[i].vibratoTo > 0}; }
     // Event times count from now.
     void add(const Score& s) {
@@ -570,11 +595,15 @@ public:
         for (; k < score.size() && score[k].t <= t; ++k) {
             const Event& e = score[k];
             if (e.way == Way::Slide || (e.way == Way::Legato && (!e.pluck || rings(e)))) { go(e, t); continue; }
+            if (e.way == Way::Trill && !e.pluck) { trill(e); continue; }
+            if (e.pluck) once.clear();
+            if (e.pluck && e.way == Way::Tremolo) { stroke(e, t); continue; }
             if (e.pluck) { str[e.string].note(e.way == Way::Harmonic ? 0 : e.fret, 0); next[e.string] = {t + HUSH, e}; rest[e.string] = PLAYED; }
             else if (e.mute == 1) move(e);
             else         { str[e.string].note(e.fret, 0.25); next[e.string].t = -1; rest[e.string] = t; }
         }
         if (k) score.erase(score.begin(), score.begin() + static_cast<std::ptrdiff_t>(k));
+        if (!once.empty() && t >= again) repeat(t);
         double bridge = 0, pickup = 0, all = 0;
         // The bridge gives way to the sum of the strings, so it takes from the loud ones what it gives to the others: it can never build up.
         for (const String& q : str) all -= q.give * q.up;
@@ -582,7 +611,8 @@ public:
             if (next[i].t >= 0 && t >= next[i].t) {
                 const bool harmonic = next[i].e.way == Way::Harmonic, octave = next[i].e.way == Way::Octave, pinch = next[i].e.way == Way::Pinch;
                 str[i].note(harmonic ? 0 : next[i].e.fret, next[i].e.mute);
-                str[i].pluck(next[i].e.strength * (harmonic ? TOUCH.strength : octave ? OCTAVE.strength : pinch ? PINCH.strength : 1));
+                if (next[i].e.way == Way::Tremolo) str[i].stroke(next[i].e.strength);
+                else str[i].pluck(next[i].e.strength * (harmonic ? TOUCH.strength : octave ? OCTAVE.strength : pinch ? PINCH.strength : 1));
                 if (harmonic) str[i].harmonic(next[i].e.fret);
                 if (octave) str[i].octave(next[i].e.strength * OCTAVE.strength);
                 if (pinch) str[i].pinch(next[i].e.strength * PINCH.strength);
@@ -591,6 +621,10 @@ public:
                 move(next[i].e); settle(t, next[i].e.mute);
                 if (t - lastPluck > 0.06) std::fill(latest, latest + 6, false);     // closer together is one chord
                 latest[i] = true; lastPluck = t; next[i].t = -1;
+                if (next[i].e.way == Way::Tremolo || next[i].e.way == Way::Trill) {       // may go on
+                    if (std::none_of(once.begin(), once.end(), [&](const Event& o) { return o.string == i; })) once.push_back(next[i].e);
+                    again = t + (next[i].e.way == Way::Trill ? TRILL.first : TREMOLO.gap * ((back ? 1.04 : 0.96) + 0.12 * (hand.uni() - 0.5)) - TREMOLO.land); away = false;
+                }
             }
             const double v = str[i].step(still ? pickPos * SR / str[i].spec.freq / str[i].period : pickPos, pickup, all);
             level[i] = std::max(level[i] * FALL, std::fabs(v));
@@ -599,6 +633,26 @@ public:
         return usePickup ? pickup : bridge;
     }
 private:
+    void stroke(const Event& e, double t) {
+        const bool ringing = rest[e.string] == PLAYED && level[e.string] > 0.02;
+        if (ringing) str[e.string].land(e.fret); else str[e.string].note(e.fret, 0);
+        next[e.string] = {t + (ringing ? TREMOLO.land : HUSH), e}; rest[e.string] = PLAYED;
+    }
+    void trill(const Event& e) { fret[e.string] = e.fret; str[e.string].legato(e.fret, e.strength * TRILL.strength, TRILL.loss); }
+    // The next stroke of a tremolo or the next note of a trill, if the key is still held. A trill ends on the note it began with.
+    void repeat(double t) {
+        const bool trilling = once[0].way == Way::Trill;
+        if (!held && !(trilling && away)) { once.clear(); return; }
+        if (trilling) {
+            Event e = once[0]; away = !away; e.fret += away ? e.step : 0; trill(e);
+            again = t + TRILL.gap * (0.9 + 0.2 * hand.uni());
+        } else {
+            back = !back;                                             // down and up are not quite alike, in time or in strength
+            const double strength = (back ? 0.92 : 1.08) * (0.85 + 0.3 * hand.uni());
+            for (Event e : once) { e.strength *= strength; stroke(e, t); }
+            again = 1e18;                                             // until the pick lets go
+        }
+    }
     // Can a finger make this note from the one that sounds now?
     bool rings(const Event& e) const {
         const int i = e.string;
@@ -628,11 +682,12 @@ private:
     bool latest[6]{}, bell[6]{}; int fret[6]{};                       // bell: it sounds a harmonic
     double level[6]{}, bend[6]{}, vibrato[6]{}, lastPluck = -1;
     double rest[6] = {-1, -1, -1, -1, -1, -1};                       // since when each string is at rest; PLAYED = it is not
+    std::vector<Event> once; double again = 0; bool away = false, back = false, held = false; Rng hand;      // what goes on while the key is held, and when the next one comes
     uint64_t n = 0;
 };
 
 constexpr double BEND = 2, VIBRATO = 0.66;                           // semitones
-constexpr char SOLO_KEY = ',', TUNE_KEY = '/';
+constexpr char SOLO_KEY = ',', TUNE_KEY = '/', REPEAT_KEY = '\\';
 
 // =============================================================================
 //  4. BODY AND AMPLIFIER
@@ -749,6 +804,7 @@ public:
     void add(const Score& s) { player.add(s); }
     StringView view(int i) const { return player.view(i); }
     void finger(double bend, double vibrato) { player.finger(bend, vibrato); }
+    void hold(bool on) { player.hold(on); }
     void step(double& l, double& r) {
         for (int i = 0; i < OVER; ++i) {
             const double x = static_cast<float>(player.step(!acoustic));
@@ -1016,12 +1072,13 @@ public:
         std::vector<int> keys; DWORD n = 0;
         while (GetNumberOfConsoleInputEvents(hin, &n) && n > 0) {
             INPUT_RECORD r; DWORD got = 0; if (!ReadConsoleInputW(hin, &r, 1, &got) || !got) break;
-            if (r.EventType == FOCUS_EVENT && !r.Event.FocusEvent.bSetFocus) { std::fill(isDown, isDown + 256, false); holds[0] = holds[1] = Hold(); }
+            if (r.EventType == FOCUS_EVENT && !r.Event.FocusEvent.bSetFocus) { std::fill(isDown, isDown + 256, false); std::fill(holds, holds + 128, Hold()); }
             if (r.EventType != KEY_EVENT) continue;
             const auto& k = r.Event.KeyEvent; const bool down = k.bKeyDown != 0; WORD vk = k.wVirtualKeyCode;
             if (vk >= VK_NUMPAD0 && vk <= VK_NUMPAD9) vk = static_cast<WORD>('0' + vk - VK_NUMPAD0);
             if (vk >= 256) continue;
-            if (vk == '9' || vk == '0') holds[vk == '9'].key(down);
+            if (down) character[vk] = k.uChar.UnicodeChar;
+            if (const int c = lower(vk == '9' || vk == '0' ? vk : character[vk])) holds[c].key(down);
             const bool volume = vk == VK_UP || vk == VK_DOWN, repeat = down && isDown[vk] && !volume;
             isDown[vk] = down;
             if (!down || repeat) continue;                           // one press is one note
@@ -1031,10 +1088,10 @@ public:
         }
         return keys;
     }
-    bool held(char digit) const { return holds[digit == '9'].on(); }
+    bool held(int key) const { return holds[lower(key)].on(); }
 private:
-    Hold holds[2];
-    bool isDown[256]{};
+    Hold holds[128];
+    bool isDown[256]{}; int character[256]{};
     HANDLE hin, hout; DWORD oldIn = 0, oldOut = 0;
 #else
     static bool available() { return isatty(0) && isatty(1); }
@@ -1052,16 +1109,17 @@ private:
                 if (c >= 'A' && c <= 'D') { const int k[4] = {KUp, KDown, KRight, KLeft}; keys.push_back(k[c - 'A']); }
             } else {
                 keys.push_back(static_cast<unsigned char>(b[i]));
-                if (b[i] == '9' || b[i] == '0') { holds[b[i] == '9'].key(true); holds[b[i] == '9'].key(false); }
+                if (const int c = lower(b[i])) { holds[c].key(true); holds[c].key(false); }
             }
         }
         return keys;
     }
-    bool held(char digit) const { return holds[digit == '9'].on(); }
+    bool held(int key) const { return holds[lower(key)].on(); }
 private:
-    Hold holds[2];
+    Hold holds[128];
     termios old{};
 #endif
+    static int lower(int key) { return key >= 'A' && key <= 'Z' ? key + 32 : key > 0 && key < 128 ? key : 0; }
     static void enter() { screenWrite("\x1b[?1049h\x1b[?25l\x1b[2J"); }
     static void leave() { screenWrite("\x1b[0m\x1b[?25h\x1b[?1049l"); }
 };
@@ -1098,7 +1156,12 @@ static std::string noteName(int semitones) {
 }
 
 enum class Bells { Off, Natural, Artificial, Pinch };                // what the harmonics key chose
+// What a note does while its key is held.
+enum class Repeat { Off, Tremolo, Trill };
+
 struct Hand {
+    Repeat repeat = Repeat::Off;
+    int held = 0;                                                    // the key to hold for it
     bool damped = false, down = true, legato = false;
     Bells bells = Bells::Off;
     int chord = 0;
@@ -1130,6 +1193,7 @@ struct Hand {
             const int root = POWER[i];
             strike(s, {root, root + 2, root + 2, -1, -1, -1}, 0.8, true, mute, 0.004);
             label = noteName(root) + "5";
+            if (repeat == Repeat::Tremolo) { for (Event& e : s) if (e.pluck) { e.way = Way::Tremolo; e.strength *= 1.7; } held = key; label += ", tremolo"; }
         } else if ((i = keyIn(ROW_LOW, key)) >= 0 || (i = keyIn(ROW_HIGH, key)) >= 0) {
             const int note = keyIn(ROW_LOW, key) >= 0 ? LOW[i] : HIGH[i];
             int str = 5; while (OPEN[str] > note) --str;
@@ -1148,11 +1212,21 @@ struct Hand {
                 label = noteName(note) + ", pinched";
                 return s;
             }
+            if (repeat != Repeat::Off) {                              // a trill goes to the next note of E minor; the soft strokes of a tremolo get a harder hand
+                held = key;
+                const int step = trillStep(note, note - OPEN[str]);
+                if (repeat == Repeat::Tremolo) s.push_back({0, str, note - OPEN[str], 1.2, mute, true, 0, 0, Way::Tremolo});
+                else s.push_back({0, str, note - OPEN[str], 0.6, mute, true, 0, 0, Way::Trill, step});
+                label = noteName(note) + (repeat == Repeat::Tremolo ? ", tremolo" : " and " + noteName(note + step) + ", trill");
+                return s;
+            }
             s.push_back({0, str, note - OPEN[str], 0.6, mute, true, 0, 0, legato ? Way::Legato : Way::Plain});
             label = noteName(note);
         }
         return s;
     }
+    // To the next note of E minor: B to C and F# to G are one fret, the others two. On the last fret it goes to the note below.
+    static int trillStep(int note, int fret) { const int above = (note + 1) % 12, step = above == 0 || above == 7 ? 1 : 2; return fret + step > 22 ? -2 : step; }
 private:
     int lastString = -1, lastFret = 0;
     static void strike(Score& s, const Frets& f, double strength, bool down, double mute, double spread) {
@@ -1171,6 +1245,7 @@ public:
     void finger(bool bend, bool vibrato) {
         for (Rig* r : {rig.get(), leaving.get()}) if (r) r->finger(bend ? BEND : 0, vibrato ? VIBRATO : 0);
     }
+    void hold(bool on) { for (Rig* r : {rig.get(), leaving.get()}) if (r) r->hold(on); }      // the key of a tremolo or a trill is down
     // A new pickup or amp keeps the strings ringing; a new guitar starts silent and plays on. Wait for done() first.
     void change(std::unique_ptr<Rig> next) {
         next->takeOver(*rig);
@@ -1206,6 +1281,7 @@ private:
 // Everything the screen shows.
 struct View {
     Bells bells = Bells::Off;
+    Repeat repeat = Repeat::Off;
     bool list = false;                                               // the list of guitars is open
     Setup setup; bool damped = false, legato = false, bend = false, vibrato = false, solo = false, tune = false;
     double volume = 0, out = 0, cpu = 0;
@@ -1301,14 +1377,16 @@ static std::string screen(const View& v) {
     for (int f = 1; f <= 22; ++f) row += f == 3 || f == 5 || f == 7 || f == 9 || f == 12 || f == 15 || f == 17 || f == 19 || f == 21 ? (f < 10 ? " " : "") + std::to_string(f) + " " : "   ";
     put(row + PLAIN);
     put("  " + BOLD + padded(v.label, 53) + PLAIN + (natural ? ink(Green) + "over frets 7, 12, 5" : v.bells == Bells::Artificial ? ink(Green) + "notes an octave up" : v.bells == Bells::Pinch ? ink(Green) + "notes pinched"
-        : ink(Blue) + "chords " + ink(Green) + "notes " + ink(Orange) + "power") + PLAIN);
+        : v.repeat != Repeat::Off ? ink(Green) + "hold a note for it" : ink(Blue) + "chords " + ink(Green) + "notes " + ink(Orange) + "power") + PLAIN);
 
     auto bell = [&](int fretRow, int i) { return i < 6 ? noteName(OPEN[i] + TOUCHED[fretRow].above) : std::string(); };
     row = "  ";
     for (int i = 0; i < 8; ++i) row += keyCap(v, static_cast<char>('1' + i), natural ? "all" : CHORDS[i].name, Blue);
     put(row + keyCap(v, '9', "bend", Purple, v.bend) + keyCap(v, '0', "vibr", Purple, v.vibrato) + keyCap(v, ';', "leg", Purple, v.legato));
-    row = "    ";
+    row = "   ";
     for (int i = 0; ROW_HIGH[i]; ++i) row += keyCap(v, static_cast<char>(ROW_HIGH[i] - 32), natural ? bell(0, i) : noteName(HIGH[i]), Green);
+    row += keyCap(v, REPEAT_KEY, v.repeat == Repeat::Trill ? "tr" : "trem", Purple, v.repeat != Repeat::Off);
+    row.pop_back();                                                  // no room for its last space
     put(row);
     row = "     ";
     for (int i = 0; ROW_LOW[i]; ++i) row += keyCap(v, static_cast<char>(ROW_LOW[i] - 32), natural ? bell(1, i) : noteName(LOW[i]), Green);
@@ -1595,7 +1673,7 @@ static int runLive() {
     Setup now; Stage stage(liveRig(now)); Hand hand; List list;
     std::mutex mx; Score incoming; std::unique_ptr<Rig> next, old; bool fresh = false;   // mx protects these four
     std::atomic<double> volume{0.8}, cpu{0};
-    std::atomic<bool> bend{false}, vibrato{false};
+    std::atomic<bool> bend{false}, vibrato{false}, holding{false};
     StringView strings[6]; double loudest = 0;                       // for the screen, also under mx
     AudioOut audio; std::string err;
     const bool ok = audio.start([&](float* out, int frames) {
@@ -1605,7 +1683,7 @@ static int runLive() {
         if (to) stage.change(std::move(to));
         if (forget) stage.clear();
         if (!notes.empty()) stage.add(notes);
-        stage.finger(bend, vibrato);
+        stage.finger(bend, vibrato); stage.hold(holding);
         stage.render(out, frames, volume);
         if (auto gone = stage.done()) { std::lock_guard<std::mutex> l(mx); old = std::move(gone); }     // freed by the screen thread
         {
@@ -1640,7 +1718,8 @@ static int runLive() {
             else if (k == KDown)  volume = std::max(0.0, volume - 0.1);
             else if (k == '\t')   hand.damped = !hand.damped;
             else if (k == ';')    hand.legato = !hand.legato;
-            else if (k == '.')    hand.bells = hand.bells == Bells::Off ? Bells::Natural : hand.bells == Bells::Natural ? Bells::Artificial : hand.bells == Bells::Artificial ? Bells::Pinch : Bells::Off;
+            else if (k == REPEAT_KEY) { hand.repeat = hand.repeat == Repeat::Off ? Repeat::Tremolo : hand.repeat == Repeat::Tremolo ? Repeat::Trill : Repeat::Off; hand.bells = Bells::Off; }
+            else if (k == '.')    hand.repeat = Repeat::Off, hand.bells = hand.bells == Bells::Off ? Bells::Natural : hand.bells == Bells::Natural ? Bells::Artificial : hand.bells == Bells::Artificial ? Bells::Pinch : Bells::Off;
             else if (k == '\r' || k == '\n') { stop(s, 0); label.clear(); }
             else if (music) {                                         // again: stop
                 stop(s, 0); label.clear();
@@ -1662,10 +1741,10 @@ static int runLive() {
             std::lock_guard<std::mutex> l(mx); next = std::move(rig);
         }
         { std::unique_ptr<Rig> dead; std::lock_guard<std::mutex> l(mx); dead = std::move(old); }
-        bend = con.held('9'); vibrato = con.held('0');
+        bend = con.held('9'); vibrato = con.held('0'); holding = hand.repeat != Repeat::Off && con.held(hand.held);
         if (Clock::now() - drawn > std::chrono::milliseconds(30)) {
             drawn = Clock::now();
-            View v; v.setup = now; v.list = list.open; v.damped = hand.damped; v.legato = hand.legato; v.bells = hand.bells; v.bend = bend; v.vibrato = vibrato; v.volume = volume; v.cpu = cpu; v.label = label;
+            View v; v.setup = now; v.list = list.open; v.damped = hand.damped; v.legato = hand.legato; v.bells = hand.bells; v.repeat = hand.repeat; v.bend = bend; v.vibrato = vibrato; v.volume = volume; v.cpu = cpu; v.label = label;
             { std::lock_guard<std::mutex> l(mx); std::copy(strings, strings + 6, v.strings); out = std::max(out * 0.85, loudest); loudest = 0; }
             v.out = out; const bool playing = drawn < soloEnds; v.solo = playing && piece == SOLO; v.tune = playing && piece != SOLO;
             if (!playing && label == PIECES[piece]) label.clear();
@@ -2048,8 +2127,8 @@ static Result testTune(const char* name, const Score& all, int notes, int second
 // The screen must fit in 80 x 24 whatever is selected.
 static Result testScreen() {
     int widest = 0, tallest = 0;
-    for (bool list : {false, true}) for (Bells h : {Bells::Off, Bells::Natural, Bells::Artificial, Bells::Pinch}) for (int g = 0; g < static_cast<int>(guitars().size()); ++g) for (int p = 0; p < static_cast<int>(guitars()[g].positions.size()); ++p) for (int a = 0; a < 3; ++a) {
-        View v; v.list = list; v.bells = h; v.setup = {g, p, a}; v.damped = v.bend = v.solo = v.tune = true; v.volume = 1.5; v.out = 1; v.label = h != Bells::Off ? "G#, harmonic over fret 12" : "Am down";
+    for (Repeat repeat : {Repeat::Off, Repeat::Tremolo, Repeat::Trill}) for (bool list : {false, true}) for (Bells h : {Bells::Off, Bells::Natural, Bells::Artificial, Bells::Pinch}) for (int g = 0; g < static_cast<int>(guitars().size()); ++g) for (int p = 0; p < static_cast<int>(guitars()[g].positions.size()); ++p) for (int a = 0; a < 3; ++a) {
+        View v; v.repeat = repeat; v.list = list; v.bells = h; v.setup = {g, p, a}; v.damped = v.bend = v.solo = v.tune = true; v.volume = 1.5; v.out = 1; v.label = h != Bells::Off ? "G#, harmonic over fret 12" : "Am down";
         for (int i = 0; i < 6; ++i) v.strings[i] = {i * 4, 1, true, true};
         int x = 0, y = 1; const std::string s = screen(v);
         for (size_t i = 0; i < s.size(); ++i) {
@@ -2063,6 +2142,29 @@ static Result testScreen() {
     }
     const bool ok = widest <= 80 && tallest <= 24;
     return {ok, std::string(ok ? "ok  " : "FAIL") + " screen: " + std::to_string(widest) + " x " + std::to_string(tallest)};
+}
+
+// While the key is held a tremolo picks again and a trill goes up and down; then it stops, and a trill ends on the note it began with.
+static Result testRepeat() {
+    bool ok = true; double rate[2] = {0, 0}; std::string wrong;
+    for (Repeat kind : {Repeat::Tremolo, Repeat::Trill}) for (const char* row : {ROW_LOW, ROW_HIGH}) for (const char* key = row; *key; ++key) {
+        Hand hand; hand.repeat = kind; std::string label; const Score s = hand.play(*key, label); const Event e = s.at(0);
+        if (e.fret + e.step > 22 || e.fret + e.step < 0 || hand.held != *key) ok = false;
+        if (key != row && key[1] && key != row + 4) continue;         // listen to a few
+        Player p(guitars()[10], 2); p.hold(true); p.add(s); int moves = 0, strokes = 0, late = 0; double loud = 0, top = 0; bool low = true; int was = e.fret;
+        for (int n = 0; n < static_cast<int>(SR * 2.5); ++n) {
+            const double t = n / SR; if (t == 1.5) p.hold(false);
+            loud += (std::fabs(p.step(true)) - loud) * 150 / SR; top = std::max(top * (1 - 3 / SR), loud);
+            if (t < 0.03) continue;
+            if (const int fret = p.view(e.string).fret; fret != was) { ++moves; late += t > 1.7; was = fret; }
+            if (low && loud > top * 0.7) { low = false; ++strokes; late += kind == Repeat::Tremolo && t > 1.7; } else if (loud < top * 0.45) low = true;
+        }
+        const bool trilled = kind == Repeat::Trill, fine = !late && was == e.fret && (trilled ? moves >= 13 && moves <= 16 && moves % 2 == 0 : strokes >= 13 && strokes <= 16 && moves == 0);
+        if (!fine) { ok = false; wrong += std::string(", ") + *key + ": " + std::to_string(moves) + " moves, " + std::to_string(strokes) + " strokes, " + std::to_string(late) + " late"; }
+        rate[trilled] = trilled ? moves / 2 / 1.3 : strokes / 1.5;
+    }
+    char text[120]; std::snprintf(text, sizeof text, " repeat: about %.0f strokes and %.0f trills a second while the key is held", rate[0], rate[1]);
+    return {ok, std::string(ok ? "ok  " : "FAIL") + text + wrong};
 }
 
 // The list must open, move both ways and around the ends, show the guitar it is on, keep it on Enter and go back on Esc. Closed, it must leave the keys alone.
@@ -2094,7 +2196,7 @@ static int selfTest() {
     jobs.push_back(testSlide); jobs.push_back(testHarmonics); jobs.push_back(testOctaves); jobs.push_back(testPinch); jobs.push_back(testLegato);
     for (int g : {0, 7, 9, 10}) for (Bells b : {Bells::Natural, Bells::Artificial, Bells::Pinch}) jobs.push_back([g, b] { return testLive(setup(g, 0), false, nullptr, b); });
     for (double b : {0.0, BEND}) for (double v : {0.0, VIBRATO}) jobs.push_back([b, v] { return testFinger(b, v); });
-    jobs.push_back(testLiveBend); jobs.push_back(testPhase); jobs.push_back(testScreen); jobs.push_back(testList);
+    jobs.push_back(testLiveBend); jobs.push_back(testPhase); jobs.push_back(testScreen); jobs.push_back(testList); jobs.push_back(testRepeat);
     jobs.push_back([] { return testTune("Greensleeves", greensleeves(), 69, 44); }); jobs.push_back([] { return testTune("Carcassi", study(), 51, 88); });
     jobs.push_back([] { const Score all = rumores(); return testTune("Albeniz", all, 231, static_cast<int>(all.back().t) + 1); });
     for (const Setup& s : {Setup{0, 0, 0}, Setup{7, 0, 0}, Setup{1, 0, 2}}) jobs.push_back([s] { return testSolo(s); });
@@ -2123,7 +2225,7 @@ int main(int argc, char** argv) {
     if (argc < 2) return runLive();
     const std::string arg = argv[1];
     if (arg == "--test") return selfTest();
-    if (arg == "--version") { std::puts("strings 1.14.0"); return 0; }
+    if (arg == "--version") { std::puts("strings 1.15.0"); return 0; }
     if (arg == "--list") { int n = 0; for (const Guitar& g : guitars()) std::printf("%2d  %-18s %s\n", ++n, g.name, g.about); return 0; }
     if (arg.empty() || arg[0] == '-') {
         std::puts("strings            play live with the keyboard\n"
