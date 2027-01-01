@@ -55,7 +55,7 @@ Without Visual Studio the program is `build/strings`. Keep optimisation on.
 | `Backspace` | Opens the list of guitars: `↑` and `↓` change the guitar at once, and the other keys go on playing, so you can try each one. `Enter` keeps it, `Esc` goes back to the one before |
 | `←` `→` | Next guitar, without the list |
 | `-` | Pickup switch |
-| `=` | Amplifier: clean, crunch, high gain |
+| `=` | Amplifier: clean, crunch, high gain, measured (a real one, clean) |
 | `↑` `↓` | Volume |
 | `Enter` | Silence |
 | `Esc` | Quit |
@@ -90,7 +90,8 @@ strings, the pick and the resonances of the wood come from
 [Meta Steel Guitar](https://github.com/facebookincubator/Meta-open-sound) (CC0), and for
 Measured Nylon from Meta Nylon Guitar, in the same place (CC0). Measured Horns was worked out from
 the direct signal of [EG-IPT](https://zenodo.org/records/15205644), by Marco Fiorini, Nicolas Brochec,
-Joakim Borg and Riccardo Pasini (CC BY 4.0). The bends, the vibrato, the slides, the
+Joakim Borg and Riccardo Pasini (CC BY 4.0). The measured amplifier comes from the same place: an EVH 5150 III and a Mesa 4x12" cabinet, heard by a
+Shure SM57. The bends, the vibrato, the slides, the
 hammer-ons, the pull-offs, the tremolo, the trills, the harmonics and the palm damping of every guitar come from the same recordings. Measured Flats and the pinch harmonics were worked out from the direct signal of
 [Guitar-TECHS](https://zenodo.org/records/14963133), by Hegel Pedroza, Termeh Taheri, Wallace Abreu, Ryan Corey and Iran Roman (CC BY 4.0). Measured Rosewood was worked out from 15 notes of a Martin HD-28 recorded by Jeff Learman for the
 [Discord SFZ GM Bank](https://github.com/sfzinstruments/Discord-SFZ-GM-Bank) (CC0). They come close,
@@ -131,7 +132,7 @@ To add one, copy an entry in `guitars()` in `strings.cpp` and change the numbers
 |---|---|
 | Strings, sustain, pick, pickups | `guitars()`, `electricStrings()` |
 | Sound of the acoustic body | `Body` |
-| Distortion and speaker | `AMPS`, `Amp` |
+| Distortion and speaker | `AMPS`, `Amp`, `measuredAmp()` |
 | How much the other strings ring | `sympathy` |
 | Live keys, chords and notes | `CHORDS`, `LOW`, `HIGH`, `POWER` |
 | The solo, Greensleeves, Carcassi and Albéniz | `solo()`, `greensleeves()`, `study()`, `rumores()` |
@@ -147,6 +148,7 @@ To add one, copy an entry in `guitars()` in `strings.cpp` and change the numbers
 - Measured Rosewood: only 15 notes were recorded, so most frets are worked out from their neighbours. The highest notes are the least faithful.
 - Pinch harmonics are too quiet on the high strings of Measured Horns, whose pickup is dark.
 - No amplifier feedback.
+- Only the clean sound of a real amplifier was measured. Crunch and high gain were made by hand.
 - Live playing was only tried on Windows. On Linux and macOS only the automatic checks were run.
 
 ## Licence

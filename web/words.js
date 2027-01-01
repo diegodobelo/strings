@@ -1,7 +1,7 @@
 // Everything the page says, in the two languages. The keys are the same in both.
 const WORDS = {
   pt: {
-    code: 'pt-BR', classic: false, title: 'Strings no celular', guitar: 'Guitarra', piece: 'Ouvir uma peça', choose: 'Escolher', solo: 'Solo de rock', pickup: 'Captador', amp: 'Amplificador', clean: 'Limpo', gain: 'Alto ganho',
+    code: 'pt-BR', classic: false, title: 'Strings no celular', guitar: 'Guitarra', piece: 'Ouvir uma peça', choose: 'Escolher', solo: 'Solo de rock', pickup: 'Captador', amp: 'Amplificador', clean: 'Limpo', gain: 'Alto ganho', real: 'Medido',
     way: 'Técnica', plain: 'Palheta', legato: 'Ligado', natural: 'Harmônico natural', artificial: 'Harmônico artificial', neck: 'Braço da guitarra: toque numa casa para tocar a nota',
     intro: 'Toque numa casa para ouvir a nota. Passe o dedo pelas cordas para dedilhar o acorde.', silent: 'Tire o iPhone do modo silencioso.',
     lower: 'Casas mais graves', higher: 'Casas mais agudas', palm: 'Palma', stop: 'Parar', language: 'Switch to English', nosound: 'Sem som?',
@@ -21,7 +21,7 @@ const WORDS = {
     separate: 'separado', inpage: 'na página', report: r => `Áudio: ${r.audio}\nMotor: ${r.engine}${r.other ? ', saída alternativa' : ''}, nível ${r.level}\nModo de música: ${r.hush}, sessão ${r.session}\nErro: ${r.error}`,
   },
   en: {
-    code: 'en', classic: true, title: 'Strings on your phone', guitar: 'Guitar', piece: 'Hear a piece', choose: 'Choose', solo: 'Rock solo', pickup: 'Pickup', amp: 'Amplifier', clean: 'Clean', gain: 'High gain',
+    code: 'en', classic: true, title: 'Strings on your phone', guitar: 'Guitar', piece: 'Hear a piece', choose: 'Choose', solo: 'Rock solo', pickup: 'Pickup', amp: 'Amplifier', clean: 'Clean', gain: 'High gain', real: 'Measured',
     way: 'Technique', plain: 'Pick', legato: 'Legato', natural: 'Natural harmonic', artificial: 'Artificial harmonic', neck: 'Guitar neck: tap a fret to play the note',
     intro: 'Tap a fret to hear the note. Swipe across the strings to strum the chord.', silent: 'On an iPhone, turn silent mode off.',
     lower: 'Lower frets', higher: 'Higher frets', palm: 'Palm', stop: 'Stop', language: 'Mudar para português', nosound: 'No sound?',

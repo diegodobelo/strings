@@ -772,7 +772,18 @@ private:
 };
 
 struct AmpSpec { const char* name; double lowCut, drive1, drive2, live; };   // live: peak level while playing; distortion sounds louder
-static const AmpSpec AMPS[3] = {{"clean", 70, 0.35, 0.8, 0.7}, {"crunch", 110, 2.6, 1.8, 0.5}, {"high gain", 140, 9, 5, 0.35}};
+static const AmpSpec AMPS[] = {{"clean", 70, 0.35, 0.8, 0.7}, {"crunch", 110, 2.6, 1.8, 0.5}, {"high gain", 140, 9, 5, 0.35}, {"measured", 0, 0, 0, 0.7}};
+constexpr int AMP_COUNT = 4, MEASURED_AMP = 3;
+
+// A real amplifier, all controls in the middle: an EVH 5150 III (50 W, 6L6) into a Mesa 4x12" cabinet, heard by a Shure SM57 2.5 cm away. It was so clean that
+// resonances alone describe it. Fitted to EG-IPT: https://zenodo.org/records/15205644 (CC BY 4.0). It holds none of the recordings.
+static const std::vector<Resonance>& measuredAmp() {
+    static const std::vector<Resonance> list = {
+        {102.4, 1.85, 0.0005104, 0.00186}, {104.3, 1.82, -0.001978, -0.0006102}, {178.6, 0.78, -0.00467, 0.0002951}, {187.4, 0.58, -0.0007914, 0.006786},
+        {580.0, 4.77, -0.00102, 0.00117}, {749.7, 4.80, 0.0006389, -0.0002333}, {1892.9, 4.34, -0.04676, 0.05863}, {2230.5, 2.89, 0.3875, -0.4129},
+        {3199.2, 7.62, 0.1634, -0.1228}, {4373.9, 4.67, -0.313, 0.4216}, {5515.9, 8.24, -0.06094, 0.06869}, {7151.3, 12.41, -0.004477, -0.004404}};
+    return list;
+}
 
 // Two tube stages and a guitar speaker, which has hardly any treble.
 class Amp {
@@ -819,7 +830,7 @@ static Setup setup(int guitar, int amp) { return {guitar, guitars()[guitar].star
 class Rig {
 public:
     explicit Rig(const Setup& s)
-        : guitar(s.guitar), acoustic(guitars()[s.guitar].acoustic), player(guitars()[s.guitar], s.position), amp(AMPS[s.amp]), body(guitars()[s.guitar].body, guitars()[s.guitar].spread), room(acoustic ? 0.20 : 0.15) {
+        : guitar(s.guitar), acoustic(guitars()[s.guitar].acoustic), player(guitars()[s.guitar], s.position), amp(AMPS[s.amp]), real(!acoustic && s.amp == MEASURED_AMP), body(real ? measuredAmp() : guitars()[s.guitar].body, guitars()[s.guitar].spread), room(acoustic ? 0.20 : 0.15) {
         const Position& p = guitars()[s.guitar].positions[s.position];
         if (!acoustic) coil.lowpass(p.peakHz, p.q, SR);
     }
@@ -832,16 +843,16 @@ public:
     void step(double& l, double& r) {
         for (int i = 0; i < OVER; ++i) {
             const double x = static_cast<float>(player.step(!acoustic));
-            down.push(acoustic ? x : amp.run(coil.run(x)));
+            down.push(acoustic ? x : real ? coil.run(x) : amp.run(coil.run(x)));
             if (i == 0) l = r = down.read();
         }
-        if (acoustic) { const double x = l; body.run(x, l, r); }
+        if (acoustic || real) { const double x = l; body.run(x, l, r); }
         room.run(l, r);
     }
     double gain = 1;                                                 // for live playing, see liveRig()
 private:
     int guitar; bool acoustic;
-    Player player; Biquad coil; Amp amp; Decimator down; Body body; Room room;
+    Player player; Biquad coil; Amp amp; Decimator down; bool real; Body body; Room room;
 };
 
 // Plays a chord on a copy to find how loud it gets, so every setup plays at about the same level.
@@ -1393,7 +1404,7 @@ static std::string screen(const View& v) {
     put(row);
     row = "  amp    ";
     if (g.acoustic) row += ink(Dim) + " none" + PLAIN;
-    else for (int i = 0; i < 3; ++i) row += chosen(AMPS[i].name, i == v.setup.amp, Orange);
+    else for (int i = 0; i < AMP_COUNT; ++i) row += chosen(AMPS[i].name, i == v.setup.amp, Orange);
     put(row + (v.damped ? "    " + chosen("palm damping", true, Purple) : ""));
     put("");
     for (int i = 5; i >= 0; --i) put(neckLine(v, i));
@@ -1737,7 +1748,7 @@ static int runLive() {
             else if (k == KRight) now = setup((now.guitar + 1) % count, now.amp);
             else if (k == KLeft)  now = setup((now.guitar + count - 1) % count, now.amp);
             else if (k == '-')    now.position = (now.position + 1) % static_cast<int>(guitars()[now.guitar].positions.size());
-            else if (k == '=')    now.amp = (now.amp + 1) % 3;
+            else if (k == '=')    now.amp = (now.amp + 1) % AMP_COUNT;
             else if (k == KUp)    volume = std::min(1.5, volume + 0.1);
             else if (k == KDown)  volume = std::max(0.0, volume - 0.1);
             else if (k == '\t')   hand.damped = !hand.damped;
@@ -1880,6 +1891,7 @@ static int demo(const std::string& dir) {
     add("7_solo_distorted", setup(1, 2), solo(), 40);
     add("8_greensleeves_nylon", setup(9, 0), greensleeves(), 44);
     add("9_carcassi_nylon", setup(9, 0), study(), 88);
+    add("11_song_measured_amp", setup(10, MEASURED_AMP), song(), 20);
     add("10_rumores_nylon", setup(9, 0), rumores(), static_cast<int>(rumores().back().t) + 1);
     inParallel(static_cast<int>(tracks.size()), [&](int i) {
         Track& t = tracks[i];
@@ -2151,7 +2163,7 @@ static Result testTune(const char* name, const Score& all, int notes, int second
 // The screen must fit in 80 x 24 whatever is selected.
 static Result testScreen() {
     int widest = 0, tallest = 0;
-    for (Repeat repeat : {Repeat::Off, Repeat::Tremolo, Repeat::Trill}) for (bool list : {false, true}) for (Bells h : {Bells::Off, Bells::Natural, Bells::Artificial, Bells::Pinch}) for (int g = 0; g < static_cast<int>(guitars().size()); ++g) for (int p = 0; p < static_cast<int>(guitars()[g].positions.size()); ++p) for (int a = 0; a < 3; ++a) {
+    for (Repeat repeat : {Repeat::Off, Repeat::Tremolo, Repeat::Trill}) for (bool list : {false, true}) for (Bells h : {Bells::Off, Bells::Natural, Bells::Artificial, Bells::Pinch}) for (int g = 0; g < static_cast<int>(guitars().size()); ++g) for (int p = 0; p < static_cast<int>(guitars()[g].positions.size()); ++p) for (int a = 0; a < AMP_COUNT; ++a) {
         View v; v.repeat = repeat; v.list = list; v.bells = h; v.setup = {g, p, a}; v.damped = v.bend = v.solo = v.tune = true; v.volume = 1.5; v.out = 1; v.label = h != Bells::Off ? "G#, harmonic over fret 12" : "Am down";
         for (int i = 0; i < 6; ++i) v.strings[i] = {i * 4, 1, true, true};
         int x = 0, y = 1; const std::string s = screen(v);
@@ -2224,10 +2236,10 @@ static int selfTest() {
     jobs.push_back([] { return testTune("Greensleeves", greensleeves(), 69, 44); }); jobs.push_back([] { return testTune("Carcassi", study(), 51, 88); });
     jobs.push_back([] { const Score all = rumores(); return testTune("Albeniz", all, 231, static_cast<int>(all.back().t) + 1); });
     for (const Setup& s : {Setup{0, 0, 0}, Setup{7, 0, 0}, Setup{1, 0, 2}}) jobs.push_back([s] { return testSolo(s); });
-    for (int g : {2, 6}) for (int a = 0; a < 3; ++a) {
+    for (int g : {2, 6}) for (int a = 0; a < AMP_COUNT; ++a) {
         const int count = static_cast<int>(guitars()[g].positions.size());
         for (int p = 0; p < count; ++p) jobs.push_back([=] { return testSwitch({g, p, a}, {g, (p + 1) % count, a}); });
-        jobs.push_back([=] { return testSwitch({g, 1, a}, {g, 1, (a + 1) % 3}); });
+        jobs.push_back([=] { return testSwitch({g, 1, a}, {g, 1, (a + 1) % AMP_COUNT}); });
     }
     for (int g = 0; g < static_cast<int>(guitars().size()); ++g)
         for (int p = 0; p < static_cast<int>(guitars()[g].positions.size()); ++p)
@@ -2249,7 +2261,7 @@ int main(int argc, char** argv) {
     if (argc < 2) return runLive();
     const std::string arg = argv[1];
     if (arg == "--test") return selfTest();
-    if (arg == "--version") { std::puts("strings 1.16.0"); return 0; }
+    if (arg == "--version") { std::puts("strings 1.17.0"); return 0; }
     if (arg == "--list") { int n = 0; for (const Guitar& g : guitars()) std::printf("%2d  %-18s %s\n", ++n, g.name, g.about); return 0; }
     if (arg.empty() || arg[0] == '-') {
         std::puts("strings            play live with the keyboard\n"

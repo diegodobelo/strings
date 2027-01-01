@@ -13,7 +13,7 @@ no third-party libraries. Everything is in `strings.cpp`, except the browser ver
 parameters from them, simulate the same notes and compare. Nobody on the project has an instrument
 to record, so the recordings must be public and their licence must allow this use.
 
-**State:** version 1.16.0 is published at https://github.com/diegodobelo/strings, with thirteen guitars.
+**State:** version 1.17.0 is published at https://github.com/diegodobelo/strings, with thirteen guitars.
 Six were fitted to recordings:
 
 | Guitar | Recordings | Average difference on unseen notes |
@@ -68,6 +68,9 @@ the trills; they found the gaps of the first tremolo wrong and some notes too op
 Since 1.16.0 there is a thirteenth guitar, Measured Rosewood, fitted to the 15 notes of a 2017 Martin HD-28 by Jeff Learman
 ([Discord SFZ GM Bank](https://github.com/sfzinstruments/Discord-SFZ-GM-Bank), CC0). 5.0 dB on unseen notes, 8.5 for Measured Acoustic by the same measure. The user heard the first
 version (`wav/pilot/35_*`) and found it a little different, without knowing why. The second one (`36_*`) has wavering harmonics and a spread attack; the user heard it and asked to publish it.
+
+Since 1.17.0 there is a fourth amplifier, "measured" (`measuredAmp()`, `MEASURED_AMP`), from the same EG-IPT notes through an EVH 5150 III 50 W 6L6, controls flat,
+Mesa 4x12" with Celestion V30, SM57 at 2.5 cm. The user said it sounds like the real one (`wav/pilot/37_*`). The browser version has it too.
 
 The guitars were measured in different ways, so do not compare them with each other.
 
@@ -154,6 +157,9 @@ Simulation runs at 192 kHz and comes out at 48 kHz.
 - **The wood spreads each pulse of the string over some ms** (`Guitar::spread`, three all-pass delays, `martin/spread.py`). Without it there was silence between the first pulses of a low note, 25 to 35 dB
   below the real one in the highs. Error of the first 30 ms: 8.0 to 2.5 dB. Only Measured Rosewood has it; the other two measured acoustics were not checked.
 - **Bring the real notes to the same tuning before comparing by ear:** the Martin was recorded about 12 cents low.
+- **The real amplifier was clean: a plain filter explains all but -23 dB of it** (`sg/amplin.py`). The direct signal and the microphones are the same take, so the two can be divided, string and pick left out.
+  Real direct signal on frets set aside: 2.1 dB with 12 resonances, 6.1 with our clean amplifier. Whole chain, our string too: 4.4 and 6.7. Ours has 10 dB too little below 120 Hz and too much around 700 Hz.
+  Do not guard the division with a number tied to the loudest band: it erased everything above 3.6 kHz, which looked like distortion.
 - **Test the test.** Before trusting that something is not in the recordings, run the same method where the answer is known (`sh/control2.py`).
 - **Match loudness before comparing by ear** (`loud.py`, ITU-R BS.1770). The louder one always seems more open.
 - **Keep four significant digits in the resonances.** Rounding to four decimals removed the bass.
@@ -175,7 +181,7 @@ Simulation runs at 192 kHz and comes out at 48 kHz.
 ```sh
 cmake -S . -B build && cmake --build build --config Release
 build/Release/strings --test     # must end with "All checks passed."
-bash analysis/check.sh           # builds apart, runs the tests, compares the demos with version 1.16.0
+bash analysis/check.sh           # builds apart, runs the tests, compares the demos with version 1.17.0
 ```
 
 When only a new guitar was added, the demos of the others must stay byte-identical.
@@ -216,7 +222,7 @@ They need Python 3.9 or later and `analysis/requirements.txt`.
 
 | File | What it does |
 |---|---|
-| `check.sh`, `ref/` | All checks, and the demos of 1.16.0 as reference |
+| `check.sh`, `ref/` | All checks, and the demos of 1.17.0 as reference |
 | `chk/check.cpp` | Renders every string and fret of one guitar: `check <index> <strength> <file>` |
 | `an/analyse.py` | Shared tools: onset, harmonics, envelopes, fades |
 | `an/guit.py`, `an/steel1.py` | Load Meta's notes; measure one string into `gt/` |
@@ -235,6 +241,7 @@ They need Python 3.9 or later and `analysis/requirements.txt`.
 | `sg/` | The Gibson SG, run from there: `remote.py`, `index.py`, `fetch.py` (only the 414 plain direct notes, 0.84 GB of 24), `sgload.py`, `survey.py`, `fades.py`, `tone.py` (is there a place?), `where.py`, `final.py 7 .014` (the fit, in `gt/final.014.pkl`), `build.sh`, `cmpsg.py new hum`, `listen_sg.py 19 new 2.8`; `raw/ampli.cpp` plays a recording through the program's amplifier |
 | `sy/` | Strings that make the others ring, run from there: `symp.py <recordings>` (are they there?), `raw/sym.cpp`, `raw/play.cpp`, `raw/each.cpp` (every guitar without and with), `raw/fit.cpp`, `cmpall.py`, `listen_sy.py`, `listen_all.py` |
 | `sg/` techniques | `fetch_tec.py` (1855 files, 0.47 GB, in `raw_tec/`), `track.py` (pitch every 5 ms, `gt/tracks.pkl`), `tech.py`, `muted.py`, `palmfit.py`, `moves.py` (ours through the same tracker), `listen_tec.py`; `fetch_har.py`, `legato.py`, `legfit.py 1` or `-1`, `pullcheck.py`, `harm.py`, `harmfit.py`, `listen_leg.py`; `art.py` (which notes they are), `artfit2.py`, `artcheck.py`, `listen_art.py` (artificial ones; `art_in.py` and `art_in2.py` are already applied); tremolo and trills: `fetch_tre.py` (291 files, in `raw_tre/`), `tremolo.py`, `beats.py` (when each stroke lets go), `tremcmp.py` (old strokes; `strfit.py` writes the right ones in `gt/tremreal.pkl`), `lawfit.py`, `stepcheck.py`, `trillcmp.py`, `tune_build.sh`, `trefit.py trem` or `trill`, `listen_tre.py` (`tre_in*.py` are already applied; renders `trem`, `trem2`, `hold`); the renders are in `sy/raw/`: `tec`, `palm`, `moves`, `items_new`, `items_old`, `items_leg`, `leg`, `harm` (the last two on `leg_strings.cpp`, a copy whose constants can change) |
+| `sg/` amplifier | `fetch_mic.py dyn rib` (into `raw_mic/`), `ampsee.py`, `amplin.py` (filter, `gt/amp_*.npy`), `ampmodes.py dyn 12`, `ampeval.py dyn fir dyn_12 prog0`, `listen_amp.py`; `amphiss.py` has a wrong idea of the hiss; `../amp_in.py` is already applied |
 | `tc/` | Pinch harmonics from Guitar-TECHS, run from there: `get.py`, `tcload.py` (one note every 4 s; string and fret from the place in the grid, not from the MIDI, which misses notes), `what.py P1`, `pinfit.py` (shared tools), `pinside.py`, `pingrid.py`, `pinlast.py`, `pinloud.py`, `listen_pin.py`; renders in `sy/raw/`: `pin`, `pintune`, `pincase`, `pinguit`. `pin_in*.py` are already applied |
 | `ib/` | The Ibanez, run from there: `ibload.py`, `survey.py`, `ibstiff2.py` (stiffness and partials over time, `gt/part.pkl`), `decay2.py` (fade), `ibtone.py .12 14` (pick, pickup, coil, brightness), `build.sh`, `prog.py new`, `cmpib.py new:0 hum:2`, `listen_ib.py`; `ib_in.py 12.8` writes it into `strings.cpp` and can be run again. The renders come from `raw/b/Release/full.exe 11 ga/new` |
 | `martin/` | The Martin, run from there: `get.py`, `mload.py`, `which.py`, `ring.py`, `mtools.py`, `fades.py` (string fades), `wood.py` (body, pluck), `scan.sh`, `modes.py 14 all`, `same.py` and `cmp.py 12 8` (comparisons), `differ.py` (what averages hide), `wobble2.py`, `spread.py`, `step2.py`, `listen_mar.py`, `listen_mar2.py`; `../mar_in.py all 14` writes it into `strings.cpp` and can be run again; `../air_in.py`, `../two_in.py` and `../spread_in.py` are already applied |
@@ -251,7 +258,8 @@ In the suggested order. The user has not chosen yet.
 
 1. **The still hand and the two-stage fade on the other electrics.** Done on Measured Three. The others have no recordings to fit to,
    and it changes how they sound, so the user must hear it first.
-2. **More of the SG:** EG-IPT also has the same notes through a real amplifier.
+2. **More of the amplifier:** the other microphones of EG-IPT (ribbon at 24 cm already here for bridge and both pickups) and the measured cabinet on crunch and high gain. Zenodo refused access
+   (403, unusual traffic) after 1.5 GB on 2027-01-01: do not insist, and ask for less at a time.
 No suitable recordings of a Telecaster or a Les Paul were found.
 
 ### Known gaps
