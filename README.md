@@ -81,6 +81,7 @@ The screen shows the neck: a string glows while it rings, and the dots are your 
 | Measured Nylon | A real nylon-string guitar of unknown make, played with the fingers, fitted to recordings |
 | Measured Horns | A real Gibson SG Standard from 2005, fitted to recordings |
 | Measured Flats | A real Ibanez Performer PF300, in the shape of a Les Paul, with flat-wound strings, fitted to recordings. Bridge pickup only |
+| Measured Rosewood | A real Martin HD-28 from 2017, a large steel-string acoustic, fitted to recordings |
 
 The others use typical dimensions and were not copied from a real instrument. For Measured Three,
 the strings, the pick, the pickups and the coils were worked out from the recorded notes of
@@ -91,7 +92,8 @@ Measured Nylon from Meta Nylon Guitar, in the same place (CC0). Measured Horns w
 the direct signal of [EG-IPT](https://zenodo.org/records/15205644), by Marco Fiorini, Nicolas Brochec,
 Joakim Borg and Riccardo Pasini (CC BY 4.0). The bends, the vibrato, the slides, the
 hammer-ons, the pull-offs, the tremolo, the trills, the harmonics and the palm damping of every guitar come from the same recordings. Measured Flats and the pinch harmonics were worked out from the direct signal of
-[Guitar-TECHS](https://zenodo.org/records/14963133), by Hegel Pedroza, Termeh Taheri, Wallace Abreu, Ryan Corey and Iran Roman (CC BY 4.0). They come close,
+[Guitar-TECHS](https://zenodo.org/records/14963133), by Hegel Pedroza, Termeh Taheri, Wallace Abreu, Ryan Corey and Iran Roman (CC BY 4.0). Measured Rosewood was worked out from 15 notes of a Martin HD-28 recorded by Jeff Learman for the
+[Discord SFZ GM Bank](https://github.com/sfzinstruments/Discord-SFZ-GM-Bank) (CC0). They come close,
 but they are not identical. The program holds only the resulting numbers, none of the recordings.
 
 Greensleeves is an old English tune, arranged here. The study in A major, opus 60 number 3, by Matteo Carcassi (1792-1853) follows the
@@ -118,7 +120,8 @@ To add one, copy an entry in `guitars()` in `strings.cpp` and change the numbers
 - **The other strings:** each string moves the bridge a little, and the bridge makes the others ring. It takes from one what it gives to the rest.
   How much comes from recordings of one real Stratocaster; the other guitars borrow that number.
 - **Pick:** a step in force, let go at one point of the string. On Measured Three and Measured Horns, that point depends on the pickup in use, as in the recordings.
-- **Acoustic:** the force on the bridge goes through the resonances of the body.
+- **Acoustic:** the force on the bridge goes through the resonances of the body. On the measured ones the wood also takes energy back from the strings,
+  and on Measured Rosewood the air inside the body does too.
 - **Electric:** each pickup coil hears one point of the string. The switch adds them up, or
   subtracts them when they are out of phase. Then come distortion and the speaker.
 
@@ -141,6 +144,7 @@ To add one, copy an entry in `guitars()` in `strings.cpp` and change the numbers
 - Measured Three: the neck pickup is a little less open than the real one at the start of the note.
 - Measured Horns: on the real one the low E string is a little louder, and the D and G strings quieter.
 - Measured Flats: the lowest strings are the least faithful, and the neck pickup was not recorded.
+- Measured Rosewood: only 15 notes were recorded, so most frets are worked out from their neighbours. The highest notes are the least faithful.
 - Pinch harmonics are too quiet on the high strings of Measured Horns, whose pickup is dark.
 - No amplifier feedback.
 - Live playing was only tried on Windows. On Linux and macOS only the automatic checks were run.

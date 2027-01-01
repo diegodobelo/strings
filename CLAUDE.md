@@ -13,8 +13,8 @@ no third-party libraries. Everything is in `strings.cpp`, except the browser ver
 parameters from them, simulate the same notes and compare. Nobody on the project has an instrument
 to record, so the recordings must be public and their licence must allow this use.
 
-**State:** version 1.15.0 is published at https://github.com/diegodobelo/strings, with twelve guitars.
-Five were fitted to recordings:
+**State:** version 1.16.0 is published at https://github.com/diegodobelo/strings, with thirteen guitars.
+Six were fitted to recordings:
 
 | Guitar | Recordings | Average difference on unseen notes |
 |---|---|---|
@@ -23,6 +23,7 @@ Five were fitted to recordings:
 | Measured Nylon | Meta Nylon Guitar, same place, CC0 | 5.1 dB (11.7 for Measured Acoustic; 7.3 between two real takes) |
 | Measured Horns (2005 Gibson SG Standard) | [EG-IPT](https://zenodo.org/records/15205644), direct signal, CC BY 4.0, credit required | 4.0 dB (7.7 for Humbucker Classic) |
 | Measured Flats (Ibanez PF300, flat-wound strings) | [Guitar-TECHS](https://zenodo.org/records/14963133), player 1, direct signal, bridge pickup only, CC BY 4.0, credit required | 3.6 dB (7.9 for Humbucker Classic, 6.3 for Measured Horns) |
+| Measured Rosewood (2017 Martin HD-28) | [Discord SFZ GM Bank](https://github.com/sfzinstruments/Discord-SFZ-GM-Bank), by Jeff Learman, CC0 | 5.0 dB (8.5 for Measured Acoustic) |
 
 Measured Three was fitted again in 1.5.0, with a hand that stays put and a string that fades in two stages: closer in 142 of 180
 unseen notes. The user listened to three fits and found the last one the closest.
@@ -63,6 +64,10 @@ limit of 12. The user compared Measured Flats with the real one and said it soun
 
 Since 1.15.0 there are tremolo and trills (`\`, `Repeat`, `TREMOLO`, `TRILL`), on every guitar, for as long as the key of the note is held. The user liked
 the trills; they found the gaps of the first tremolo wrong and some notes too open. It was fitted again, and they said it is closer to the real one now. The demos are the same as in 1.14.0. The browser version does not have them yet.
+
+Since 1.16.0 there is a thirteenth guitar, Measured Rosewood, fitted to the 15 notes of a 2017 Martin HD-28 by Jeff Learman
+([Discord SFZ GM Bank](https://github.com/sfzinstruments/Discord-SFZ-GM-Bank), CC0). 5.0 dB on unseen notes, 8.5 for Measured Acoustic by the same measure. The user heard the first
+version (`wav/pilot/35_*`) and found it a little different, without knowing why. The second one (`36_*`) has wavering harmonics and a spread attack; the user heard it and asked to publish it.
 
 The guitars were measured in different ways, so do not compare them with each other.
 
@@ -140,6 +145,15 @@ Simulation runs at 192 kHz and comes out at 48 kHz.
 - **A nylon string fades faster the higher the finger is** (`wear`, `ny/why.py`, `ny/wear.py`): every string asks for it, up to twice as fast at the high frets,
   in the takes with the finger and with a pick. After 1 s the 1st string is now within 2 dB of the real one below fret 7 (it was 9 dB short).
 - **The high frets are quieter on the real nylon too**, with a finger. With a pick they are not, so that part is the player, not the wood: the level was left alone.
+- **With few notes, fit on half and test on the other half, both ways** (`martin/wood.py`). Strings and frets of the Martin were not documented: they come from the stiffness (`martin/which.py`),
+  and C#4 and E4 are the doubtful ones. The pick is at 0.13 of the open string.
+- **The air drains the strings too** (`Guitar::air`), not only the top: on the Martin 96.8 Hz, Q 24, and 172.5 Hz, Q 18, read from how the body rings under the high notes (`martin/ring.py`).
+  The fit wanted almost no sideways swing (`side` 0.04); see the next item. How much the two take is loosely known: 120 to 200 fit alike for the top.
+- **An average error punishes wavering at the wrong moment more than none at all**, so the fit makes the harmonics too smooth. Count how much they waver, not when
+  (`martin/wobble.py`): 0.5 to 0.9 dB on the Martin, 0.1 to 0.3 on ours with `side` 0.04, right with `side` 0.10 and the two swings 0.08% apart (`Guitar::apart`).
+- **The wood spreads each pulse of the string over some ms** (`Guitar::spread`, three all-pass delays, `martin/spread.py`). Without it there was silence between the first pulses of a low note, 25 to 35 dB
+  below the real one in the highs. Error of the first 30 ms: 8.0 to 2.5 dB. Only Measured Rosewood has it; the other two measured acoustics were not checked.
+- **Bring the real notes to the same tuning before comparing by ear:** the Martin was recorded about 12 cents low.
 - **Test the test.** Before trusting that something is not in the recordings, run the same method where the answer is known (`sh/control2.py`).
 - **Match loudness before comparing by ear** (`loud.py`, ITU-R BS.1770). The louder one always seems more open.
 - **Keep four significant digits in the resonances.** Rounding to four decimals removed the bass.
@@ -161,7 +175,7 @@ Simulation runs at 192 kHz and comes out at 48 kHz.
 ```sh
 cmake -S . -B build && cmake --build build --config Release
 build/Release/strings --test     # must end with "All checks passed."
-bash analysis/check.sh           # builds apart, runs the tests, compares the demos with version 1.15.0
+bash analysis/check.sh           # builds apart, runs the tests, compares the demos with version 1.16.0
 ```
 
 When only a new guitar was added, the demos of the others must stay byte-identical.
@@ -202,7 +216,7 @@ They need Python 3.9 or later and `analysis/requirements.txt`.
 
 | File | What it does |
 |---|---|
-| `check.sh`, `ref/` | All checks, and the demos of 1.15.0 as reference |
+| `check.sh`, `ref/` | All checks, and the demos of 1.16.0 as reference |
 | `chk/check.cpp` | Renders every string and fret of one guitar: `check <index> <strength> <file>` |
 | `an/analyse.py` | Shared tools: onset, harmonics, envelopes, fades |
 | `an/guit.py`, `an/steel1.py` | Load Meta's notes; measure one string into `gt/` |
@@ -223,6 +237,7 @@ They need Python 3.9 or later and `analysis/requirements.txt`.
 | `sg/` techniques | `fetch_tec.py` (1855 files, 0.47 GB, in `raw_tec/`), `track.py` (pitch every 5 ms, `gt/tracks.pkl`), `tech.py`, `muted.py`, `palmfit.py`, `moves.py` (ours through the same tracker), `listen_tec.py`; `fetch_har.py`, `legato.py`, `legfit.py 1` or `-1`, `pullcheck.py`, `harm.py`, `harmfit.py`, `listen_leg.py`; `art.py` (which notes they are), `artfit2.py`, `artcheck.py`, `listen_art.py` (artificial ones; `art_in.py` and `art_in2.py` are already applied); tremolo and trills: `fetch_tre.py` (291 files, in `raw_tre/`), `tremolo.py`, `beats.py` (when each stroke lets go), `tremcmp.py` (old strokes; `strfit.py` writes the right ones in `gt/tremreal.pkl`), `lawfit.py`, `stepcheck.py`, `trillcmp.py`, `tune_build.sh`, `trefit.py trem` or `trill`, `listen_tre.py` (`tre_in*.py` are already applied; renders `trem`, `trem2`, `hold`); the renders are in `sy/raw/`: `tec`, `palm`, `moves`, `items_new`, `items_old`, `items_leg`, `leg`, `harm` (the last two on `leg_strings.cpp`, a copy whose constants can change) |
 | `tc/` | Pinch harmonics from Guitar-TECHS, run from there: `get.py`, `tcload.py` (one note every 4 s; string and fret from the place in the grid, not from the MIDI, which misses notes), `what.py P1`, `pinfit.py` (shared tools), `pinside.py`, `pingrid.py`, `pinlast.py`, `pinloud.py`, `listen_pin.py`; renders in `sy/raw/`: `pin`, `pintune`, `pincase`, `pinguit`. `pin_in*.py` are already applied |
 | `ib/` | The Ibanez, run from there: `ibload.py`, `survey.py`, `ibstiff2.py` (stiffness and partials over time, `gt/part.pkl`), `decay2.py` (fade), `ibtone.py .12 14` (pick, pickup, coil, brightness), `build.sh`, `prog.py new`, `cmpib.py new:0 hum:2`, `listen_ib.py`; `ib_in.py 12.8` writes it into `strings.cpp` and can be run again. The renders come from `raw/b/Release/full.exe 11 ga/new` |
+| `martin/` | The Martin, run from there: `get.py`, `mload.py`, `which.py`, `ring.py`, `mtools.py`, `fades.py` (string fades), `wood.py` (body, pluck), `scan.sh`, `modes.py 14 all`, `same.py` and `cmp.py 12 8` (comparisons), `differ.py` (what averages hide), `wobble2.py`, `spread.py`, `step2.py`, `listen_mar.py`, `listen_mar2.py`; `../mar_in.py all 14` writes it into `strings.cpp` and can be run again; `../air_in.py`, `../two_in.py` and `../spread_in.py` are already applied |
 | `sg_in.py` | Writes it into `strings.cpp`: `sg_in.py final.014 -0.75 -2.54 9.00` |
 | `levels.cpp`, `shot.py` | Draw the screen into pictures: the third is `media/screenshot.png`, the fourth `media/guitars.png` |
 | `steel/`, `nylon/`, `audio/` | The downloaded recordings |
@@ -237,11 +252,6 @@ In the suggested order. The user has not chosen yet.
 1. **The still hand and the two-stage fade on the other electrics.** Done on Measured Three. The others have no recordings to fit to,
    and it changes how they sound, so the user must hear it first.
 2. **More of the SG:** EG-IPT also has the same notes through a real amplifier.
-3. **Martin HD-28**, from the [Discord SFZ GM Bank](https://github.com/sfzinstruments/Discord-SFZ-GM-Bank).
-   The only acoustic found with a known model. Licence confirmed: CC0, by Jeff Learman, in the header of
-   `026-Acoustic Guitar (steel).sfz` and in a forum post by the author. No credit required. It has 15 notes (E2 to B5, one take each, mono, 0.7 to 4.7 s, with a loop at the end);
-   string and fret are not documented. Enough for the wood and the tone, not for a fit string by string with frets set aside.
-
 No suitable recordings of a Telecaster or a Les Paul were found.
 
 ### Known gaps
@@ -251,6 +261,7 @@ No suitable recordings of a Telecaster or a Les Paul were found.
   233 Hz ring a little too long; the knock of the pluck on the wood fades too soon, mostly in the bass.
 - Measured Horns: on the real one the low E is about 3 dB louder than here and the D and G strings quieter; there is no level per string yet.
 - Measured Flats: strings 5 and 6 are the least faithful (4.2 and 4.1 dB); above 2.4 kHz their tails are too short. The stiffness of string 6 is uncertain, because few of its harmonics can be heard. It has only the bridge pickup.
+- Measured Rosewood: the highest notes are the least faithful (6 to 8 dB), and the 3rd string rings for very long (`t60` 23), from two notes only.
 - Measured Three: the neck pickup is still about 3 dB short above 600 Hz at the attack.
 - A string still fading from an earlier note is not damped by the palm.
 - Artificial harmonics: single notes are up to 8 dB louder or quieter than the real ones, whose player varies too.
